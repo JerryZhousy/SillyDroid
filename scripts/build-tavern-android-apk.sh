@@ -109,10 +109,15 @@ resolve_build_plan_script="$workspace_root/scripts/resolve-tavern-build-plan.sh"
 
 resolve_stage4_version_metadata() {
     local plan_file resolved_tavern_tag resolved_build_type
+    local plan_status=0
     plan_file="$(mktemp)"
     bash "$resolve_build_plan_script" \
         --tavern-tag "$tavern_tag" \
-        --build-type "$build_type" > "$plan_file"
+        --build-type "$build_type" > "$plan_file" || plan_status=$?
+    if [[ "$plan_status" -ne 0 ]]; then
+        rm -f "$plan_file"
+        return "$plan_status"
+    fi
 
     get_stage4_plan_value() {
         local key="$1"

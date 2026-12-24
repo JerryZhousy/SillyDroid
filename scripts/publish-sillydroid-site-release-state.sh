@@ -15,18 +15,31 @@ repository=''
 event_action=''
 output_path=''
 
+require_option_value() {
+    local option="$1"
+    local value="${2:-}"
+    if [[ -z "$value" || "$value" == --* ]]; then
+        echo "Missing value for $option" >&2
+        print_usage >&2
+        exit 2
+    fi
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --repository)
-            repository="${2:-}"
+            require_option_value "$1" "${2:-}"
+            repository="$2"
             shift 2
             ;;
         --event-action)
-            event_action="${2:-}"
+            require_option_value "$1" "${2:-}"
+            event_action="$2"
             shift 2
             ;;
         --output)
-            output_path="${2:-}"
+            require_option_value "$1" "${2:-}"
+            output_path="$2"
             shift 2
             ;;
         -h|--help)

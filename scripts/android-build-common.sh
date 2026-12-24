@@ -159,10 +159,14 @@ sillydroid_run_download_queue() {
     sillydroid_log "开始下载 ${#SILLYDROID_DOWNLOAD_QUEUE[@]} 个文件"
 
     if command -v python3 >/dev/null 2>&1 && [[ -f "$progress_script" ]]; then
+        local download_status=0
         manifest_path="$(mktemp)"
         printf '%s\n' "${SILLYDROID_DOWNLOAD_QUEUE[@]}" > "$manifest_path"
-        python3 "$progress_script" --manifest "$manifest_path" --jobs "$SILLYDROID_DOWNLOAD_PARALLELISM"
+        python3 "$progress_script" --manifest "$manifest_path" --jobs "$SILLYDROID_DOWNLOAD_PARALLELISM" || download_status=$?
         rm -f "$manifest_path"
+        if [[ "$download_status" -ne 0 ]]; then
+            return "$download_status"
+        fi
         SILLYDROID_DOWNLOAD_QUEUE=()
         return
     fi
