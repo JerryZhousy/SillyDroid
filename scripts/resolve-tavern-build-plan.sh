@@ -11,6 +11,8 @@ set -euo pipefail
 
 requested_tavern_tag='auto'
 requested_build_type='auto'
+requested_patch_set=''
+patch_disabled='false'
 compare_base=''
 compare_head='HEAD'
 upstream_repo='SillyTavern/SillyTavern'
@@ -22,7 +24,7 @@ gradle_properties_path="$workspace_root/android-tavern/gradle.properties"
 
 usage() {
     cat <<'EOF'
-Usage: resolve-tavern-build-plan.sh [--tavern-tag <tag|auto|latest>] [--build-type <debug|release|auto>] [--compare-base <git-ref>] [--compare-head <git-ref>]
+Usage: resolve-tavern-build-plan.sh [--tavern-tag <tag|auto|latest>] [--build-type <debug|release|auto>] [--patch-set <id>] [--no-patches] [--compare-base <git-ref>] [--compare-head <git-ref>]
 EOF
 }
 
@@ -35,6 +37,14 @@ while [[ $# -gt 0 ]]; do
         --build-type)
             requested_build_type="$2"
             shift 2
+            ;;
+        --patch-set)
+            requested_patch_set="$2"
+            shift 2
+            ;;
+        --no-patches)
+            patch_disabled='true'
+            shift
             ;;
         --compare-base)
             compare_base="$2"
@@ -345,6 +355,14 @@ patch_set_id="$(read_build_config_value 'build.tavernSourcePatches.setId' '')"
 patch_base_tag="$(read_build_config_value 'build.tavernSourcePatches.baseTag' "$normalized_tag")"
 patch_set_path="$(read_build_config_value 'build.tavernSourcePatches.path' "patches/tavern/$patch_base_tag")"
 patch_required="$(read_build_config_value 'build.tavernSourcePatches.required' 'false')"
+
+# 与 stage 3 的参数语义保持一致：--patch-set 覆盖 setId，--no-patches 强制禁用补丁集。
+if [[ -n "$requested_patch_set" ]]; then
+    patch_set_id="$requested_patch_set"
+fi
+if [[ "$patch_disabled" == 'true' ]]; then
+    patch_set_enabled='false'
+fi
 
 # patch_applies 表示「这次构建应该真的打上补丁」：启用且 baseTag 与目标 tag 一致。
 # baseTag 不一致时 stage 3 会跳过补丁，CI 需要用 patch_applies 校验 manifest，避免误判。

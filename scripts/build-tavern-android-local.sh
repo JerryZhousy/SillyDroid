@@ -41,19 +41,39 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --tavern-tag)
             shift
-            requested_tag="${1:-}"
+            if [ "$#" -eq 0 ]; then
+                echo "参数 --tavern-tag 缺少取值。" >&2
+                usage >&2
+                exit 1
+            fi
+            requested_tag="$1"
             ;;
         --build-type)
             shift
-            requested_build_type="${1:-}"
+            if [ "$#" -eq 0 ]; then
+                echo "参数 --build-type 缺少取值。" >&2
+                usage >&2
+                exit 1
+            fi
+            requested_build_type="$1"
             ;;
         --runtime-rid)
             shift
-            runtime_rid="${1:-}"
+            if [ "$#" -eq 0 ]; then
+                echo "参数 --runtime-rid 缺少取值。" >&2
+                usage >&2
+                exit 1
+            fi
+            runtime_rid="$1"
             ;;
         --patch-set)
             shift
-            requested_patch_set="${1:-}"
+            if [ "$#" -eq 0 ]; then
+                echo "参数 --patch-set 缺少取值。" >&2
+                usage >&2
+                exit 1
+            fi
+            requested_patch_set="$1"
             ;;
         --no-patches)
             patch_disabled='true'
@@ -92,9 +112,14 @@ esac
 plan_file="$(mktemp)"
 trap 'rm -f "$plan_file"' EXIT
 
-bash "$workspace_root/scripts/resolve-tavern-build-plan.sh" \
-    --tavern-tag "$requested_tag" \
-    --build-type "$requested_build_type" > "$plan_file"
+plan_args=(--tavern-tag "$requested_tag" --build-type "$requested_build_type")
+if [[ -n "$requested_patch_set" ]]; then
+    plan_args+=(--patch-set "$requested_patch_set")
+fi
+if [[ "$patch_disabled" == 'true' ]]; then
+    plan_args+=(--no-patches)
+fi
+bash "$workspace_root/scripts/resolve-tavern-build-plan.sh" "${plan_args[@]}" > "$plan_file"
 
 get_plan_value() {
     local key="$1"
