@@ -45,6 +45,8 @@ def validate_member_name(name: str) -> list[str]:
 
 
 def strip_path(name: str, strip_components: int) -> str | None:
+    if strip_components < 0:
+        raise ValueError(f"strip_components must be non-negative: {strip_components}")
     parts = validate_member_name(name)
     if strip_components:
         if len(parts) <= strip_components:
@@ -241,6 +243,8 @@ def main() -> int:
     parser.add_argument("--label", required=True)
     parser.add_argument("--strip-components", type=int, default=0)
     args = parser.parse_args()
+    if args.strip_components < 0:
+        parser.error("--strip-components must be >= 0")
 
     archive_path = pathlib.Path(args.archive)
     destination = pathlib.Path(args.destination)

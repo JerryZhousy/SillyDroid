@@ -46,7 +46,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--user-name", default="StressTestUser", help="User name.")
     parser.add_argument("--start-timestamp", type=int, default=1760000000000, help="First message timestamp in ms.")
     parser.add_argument("--timestamp-step", type=int, default=60000, help="Timestamp increment in ms.")
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.message_count < 0:
+        parser.error("--message-count must be >= 0")
+    if args.message_length < 0:
+        parser.error("--message-length must be >= 0")
+    return args
 
 
 def build_message_body(index: int, speaker: str, target_length: int) -> str:

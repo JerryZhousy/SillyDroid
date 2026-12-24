@@ -113,7 +113,13 @@ def resolve_app_root(serial: str | None, package_name: str) -> str:
 
 def resolve_native_lib_dir(serial: str | None, package_name: str) -> str:
     package_path_output = run_adb(serial, "shell", "pm", "path", package_name).stdout.strip()
-    package_path = package_path_output.removeprefix("package:").strip()
+    package_path = ""
+    for raw_line in package_path_output.splitlines():
+        line = raw_line.strip()
+        if line:
+            package_path = line.removeprefix("package:").strip()
+            if package_path:
+                break
     if not package_path:
         raise RuntimeError(f"Unable to resolve package path for {package_name}: {package_path_output!r}")
 

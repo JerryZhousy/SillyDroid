@@ -19,7 +19,7 @@ def main() -> int:
         return 0
 
     try:
-        data = json.loads(config_path.read_text(encoding="utf-8"))
+        data = json.loads(config_path.read_text(encoding="utf-8-sig"))
     except Exception:
         print(default_value)
         return 0
