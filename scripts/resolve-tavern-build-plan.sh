@@ -28,17 +28,30 @@ Usage: resolve-tavern-build-plan.sh [--tavern-tag <tag|auto|latest>] [--build-ty
 EOF
 }
 
+require_option_value() {
+    local option="$1"
+    local value="${2:-}"
+    if [[ -z "$value" || "$value" == --* ]]; then
+        echo "Missing value for $option" >&2
+        usage >&2
+        exit 2
+    fi
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --tavern-tag)
+            require_option_value "$1" "${2:-}"
             requested_tavern_tag="$2"
             shift 2
             ;;
         --build-type)
+            require_option_value "$1" "${2:-}"
             requested_build_type="$2"
             shift 2
             ;;
         --patch-set)
+            require_option_value "$1" "${2:-}"
             requested_patch_set="$2"
             shift 2
             ;;
@@ -47,10 +60,12 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --compare-base)
+            require_option_value "$1" "${2:-}"
             compare_base="$2"
             shift 2
             ;;
         --compare-head)
+            require_option_value "$1" "${2:-}"
             compare_head="$2"
             shift 2
             ;;

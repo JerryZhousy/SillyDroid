@@ -274,17 +274,38 @@ apply_tavern_source_patches() {
     sillydroid_progress_stage 1 3 "开始应用源码补丁集 $patch_set_id（$patch_series_count 个补丁）"
 
     local patch_file
+    local -a patch_files=()
+    local -a applied_patch_files=()
     local applied_count=0
-    for patch_file in "$patch_dir_abs"/*.patch; do
+
+    shopt -s nullglob
+    patch_files=("$patch_dir_abs"/*.patch)
+    shopt -u nullglob
+    if [[ "${#patch_files[@]}" -eq 0 ]]; then
+        abort_on_required_patch_failure "missing_patch_files($patch_rel_path)"
+        return 0
+    fi
+
+    # 先完整预检所有补丁，避免后续补丁失败时已落盘的补丁残留进“未应用”的源码包。
+    for patch_file in "${patch_files[@]}"; do
         # core.autocrlf=false 保证补丁内容按 LF 原样落盘，避免 Windows 工作树把 CRLF 写进源码。
         if ! git -C "$payload_root" -c core.autocrlf=false -c core.eol=lf apply --check -p1 --whitespace=nowarn "$patch_file" 2>/dev/null; then
             abort_on_required_patch_failure "apply_check_failed($(basename "$patch_file"))"
             return 0
         fi
+    done
+
+    for patch_file in "${patch_files[@]}"; do
         if ! git -C "$payload_root" -c core.autocrlf=false -c core.eol=lf apply -p1 --whitespace=nowarn "$patch_file"; then
+            local applied_patch
+            for ((index = ${#applied_patch_files[@]} - 1; index >= 0; index--)); do
+                applied_patch="${applied_patch_files[$index]}"
+                git -C "$payload_root" -c core.autocrlf=false -c core.eol=lf apply -R -p1 --whitespace=nowarn "$applied_patch" >/dev/null 2>&1 || true
+            done
             abort_on_required_patch_failure "apply_failed($(basename "$patch_file"))"
             return 0
         fi
+        applied_patch_files+=("$patch_file")
         applied_count=$((applied_count + 1))
     done
 

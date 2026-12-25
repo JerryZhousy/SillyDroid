@@ -175,12 +175,24 @@ sillydroid_run_download_queue() {
         IFS=$'\t' read -r label uri destination_path <<< "$entry"
         sillydroid_log "下载依赖：$uri"
         if [[ -n "$(sillydroid_find_command curl)" ]]; then
-            curl -L --fail --progress-bar --output "$destination_path" "$uri"
+            local temp_path="${destination_path}.part"
+            rm -f "$temp_path"
+            if ! curl -L --fail --progress-bar --output "$temp_path" "$uri"; then
+                rm -f "$temp_path"
+                return 1
+            fi
+            mv -f "$temp_path" "$destination_path"
             continue
         fi
 
         if [[ -n "$(sillydroid_find_command wget)" ]]; then
-            wget -O "$destination_path" "$uri"
+            local temp_path="${destination_path}.part"
+            rm -f "$temp_path"
+            if ! wget -O "$temp_path" "$uri"; then
+                rm -f "$temp_path"
+                return 1
+            fi
+            mv -f "$temp_path" "$destination_path"
             continue
         fi
 

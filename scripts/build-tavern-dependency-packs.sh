@@ -124,7 +124,7 @@ if not config_path.exists():
     raise SystemExit(0)
 
 try:
-    payload = json.loads(config_path.read_text(encoding='utf-8'))
+    payload = json.loads(config_path.read_text(encoding='utf-8-sig'))
 except Exception:
     print('node,git')
     raise SystemExit(0)
