@@ -112,7 +112,7 @@ def build_html_message_body(index: int, speaker: str, target_length: int) -> str
     if filler_length > 0:
         parts.append("x" * filler_length)
 
-    return "".join(parts) + suffix
+    return ("".join(parts) + suffix)[: max(target_length, 0)]
 
 
 def build_fenced_html_message_body(index: int, speaker: str, target_length: int) -> str:
@@ -188,7 +188,7 @@ def build_fenced_html_message_body(index: int, speaker: str, target_length: int)
     if filler_length > 0:
         parts.append("x" * filler_length)
 
-    return "".join(parts) + suffix
+    return ("".join(parts) + suffix)[: max(target_length, 0)]
 
 
 def build_header() -> dict:
