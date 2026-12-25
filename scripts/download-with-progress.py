@@ -151,10 +151,9 @@ def render(tasks: list[DownloadTask], previous_line_count: int, tty: bool) -> in
 def download_one(task: DownloadTask) -> None:
     destination_path = pathlib.Path(task.destination)
     temp_path = pathlib.Path(f"{task.destination}.part")
-    destination_path.parent.mkdir(parents=True, exist_ok=True)
-
-    request = urllib.request.Request(task.url, headers={"User-Agent": "SillyDroid-Android-Build"})
     try:
+        destination_path.parent.mkdir(parents=True, exist_ok=True)
+        request = urllib.request.Request(task.url, headers={"User-Agent": "SillyDroid-Android-Build"})
         with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT) as response, open(temp_path, "wb") as handle:
             length_header = response.headers.get("Content-Length")
             expected = int(length_header) if length_header and length_header.strip() else None
