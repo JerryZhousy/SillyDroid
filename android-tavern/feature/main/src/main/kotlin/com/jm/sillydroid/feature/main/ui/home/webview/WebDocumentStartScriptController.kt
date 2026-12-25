@@ -58,6 +58,7 @@ class WebDocumentStartScriptController(
 
                 globalThis.__staiAndroidHostDocumentStartInstalled = true;
                 ${buildNotificationShimScript()}
+                ${buildBackgroundKeepAliveScript()}
             })();
         """.trimIndent()
     }
@@ -158,6 +159,264 @@ class WebDocumentStartScriptController(
                     window.Notification = AndroidHostNotification;
                 }
             }
+        """.trimIndent()
+    }
+
+    private fun buildBackgroundKeepAliveScript(): String {
+        return """
+            (function installSillyDroidBackgroundKeepAlive() {
+                if (globalThis.__sillyDroidBackgroundKeepAliveInstalled) {
+                    return;
+                }
+                const nativeFetch = globalThis.fetch;
+                if (typeof nativeFetch !== 'function') {
+                    return;
+                }
+                globalThis.__sillyDroidBackgroundKeepAliveInstalled = true;
+
+                const bridgeName = '$androidHostBridgeName';
+                const generatePathPattern = /^\/api\/(?:backends\/[^/]+\/generate|generate|novelai\/generate|horde\/generate|textgenerationwebui\/generate|openai\/|anthropic\/|google\/|kobold\/|plugins\/)/i;
+                const activeTasks = new Map();
+                let nextTaskSeq = 1;
+                let heartbeatTimer = null;
+                let webLockRelease = null;
+                let webLockRequested = false;
+
+                function getKeepAliveBridge() {
+                    const bridge = globalThis[bridgeName];
+                    if (!bridge || typeof bridge.beginBackgroundKeepAlive !== 'function' || typeof bridge.endBackgroundKeepAlive !== 'function') {
+                        return null;
+                    }
+                    return bridge;
+                }
+
+                function acquireWebLockIfNeeded() {
+                    if (webLockRequested || activeTasks.size === 0) {
+                        return;
+                    }
+                    const locksApi = globalThis.navigator && globalThis.navigator.locks;
+                    if (!locksApi || typeof locksApi.request !== 'function') {
+                        return;
+                    }
+                    webLockRequested = true;
+                    try {
+                        locksApi.request('sillydroid-bg-request-keepalive', function() {
+                            return new Promise(function(resolve) {
+                                if (activeTasks.size === 0) {
+                                    webLockRequested = false;
+                                    resolve();
+                                    return;
+                                }
+                                webLockRelease = function() {
+                                    webLockRelease = null;
+                                    webLockRequested = false;
+                                    resolve();
+                                };
+                            });
+                        }).catch(function() {
+                            webLockRelease = null;
+                            webLockRequested = false;
+                        });
+                    } catch (_) {
+                        webLockRelease = null;
+                        webLockRequested = false;
+                    }
+                }
+
+                function releaseWebLockIfIdle() {
+                    if (activeTasks.size === 0 && typeof webLockRelease === 'function') {
+                        const release = webLockRelease;
+                        webLockRelease = null;
+                        webLockRequested = false;
+                        try { release(); } catch (_) {}
+                    }
+                }
+
+                function ensureHeartbeatLoop() {
+                    if (heartbeatTimer !== null || activeTasks.size === 0) {
+                        return;
+                    }
+                    heartbeatTimer = setInterval(function() {
+                        if (activeTasks.size === 0) {
+                            clearInterval(heartbeatTimer);
+                            heartbeatTimer = null;
+                            releaseWebLockIfIdle();
+                            return;
+                        }
+                        const bridge = getKeepAliveBridge();
+                        if (bridge && typeof bridge.heartbeatBackgroundKeepAlive === 'function') {
+                            try { bridge.heartbeatBackgroundKeepAlive(''); } catch (_) {}
+                        }
+                    }, 20000);
+                }
+
+                function stopHeartbeatLoopIfIdle() {
+                    if (activeTasks.size === 0 && heartbeatTimer !== null) {
+                        clearInterval(heartbeatTimer);
+                        heartbeatTimer = null;
+                    }
+                    releaseWebLockIfIdle();
+                }
+
+                function readAcceptHeader(input, init) {
+                    const headers = (init && init.headers) || (input && input.headers);
+                    if (!headers) {
+                        return '';
+                    }
+                    try {
+                        if (typeof headers.get === 'function') {
+                            return String(headers.get('accept') || '').toLowerCase();
+                        }
+                        if (Array.isArray(headers)) {
+                            for (const pair of headers) {
+                                if (pair && String(pair[0] || '').toLowerCase() === 'accept') {
+                                    return String(pair[1] || '').toLowerCase();
+                                }
+                            }
+                        } else if (typeof headers === 'object') {
+                            for (const key of Object.keys(headers)) {
+                                if (key.toLowerCase() === 'accept') {
+                                    return String(headers[key] || '').toLowerCase();
+                                }
+                            }
+                        }
+                    } catch (_) {}
+                    return '';
+                }
+
+                function resolveKeepAliveLabel(input, init) {
+                    try {
+                        const rawUrl = typeof input === 'string'
+                            ? input
+                            : (input && typeof input.url === 'string' ? input.url : '');
+                        if (!rawUrl) {
+                            return '';
+                        }
+                        const parsed = new URL(rawUrl, location.href);
+                        if (parsed.origin !== location.origin) {
+                            return '';
+                        }
+                        const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+                        const accept = readAcceptHeader(input, init);
+                        const isStreamAccept = accept.includes('text/event-stream');
+                        if (!isStreamAccept && method !== 'POST') {
+                            return '';
+                        }
+                        if (isStreamAccept || generatePathPattern.test(parsed.pathname)) {
+                            return parsed.pathname.slice(0, 64);
+                        }
+                    } catch (_) {}
+                    return '';
+                }
+
+                function endTask(taskId) {
+                    const task = activeTasks.get(taskId);
+                    if (!task) {
+                        return;
+                    }
+                    activeTasks.delete(taskId);
+                    if (task.cleanupAbort) {
+                        try { task.cleanupAbort(); } catch (_) {}
+                    }
+                    const bridge = getKeepAliveBridge();
+                    if (bridge) {
+                        try { bridge.endBackgroundKeepAlive(taskId); } catch (_) {}
+                    }
+                    stopHeartbeatLoopIfIdle();
+                }
+
+                function endAllTasks() {
+                    const ids = Array.from(activeTasks.keys());
+                    for (const id of ids) {
+                        endTask(id);
+                    }
+                }
+
+                globalThis.addEventListener('pagehide', endAllTasks);
+                globalThis.addEventListener('beforeunload', endAllTasks);
+
+                globalThis.fetch = function(input, init) {
+                    const label = resolveKeepAliveLabel(input, init);
+                    const bridge = label ? getKeepAliveBridge() : null;
+                    if (!bridge) {
+                        return nativeFetch.call(this, input, init);
+                    }
+
+                    const taskId = 'fetch-' + Date.now().toString(36) + '-' + (nextTaskSeq++);
+                    const taskRecord = { cleanupAbort: null };
+                    activeTasks.set(taskId, taskRecord);
+                    try { bridge.beginBackgroundKeepAlive(taskId, label); } catch (_) {}
+                    ensureHeartbeatLoop();
+                    acquireWebLockIfNeeded();
+
+                    const signal = (init && init.signal) || (input && input.signal);
+                    if (signal && typeof signal.addEventListener === 'function') {
+                        const onAbort = function() { endTask(taskId); };
+                        signal.addEventListener('abort', onAbort, { once: true });
+                        taskRecord.cleanupAbort = function() {
+                            signal.removeEventListener('abort', onAbort);
+                        };
+                    }
+
+                    let fetchPromise;
+                    try {
+                        fetchPromise = nativeFetch.call(this, input, init);
+                    } catch (err) {
+                        endTask(taskId);
+                        throw err;
+                    }
+
+                    return fetchPromise.then(function(response) {
+                        const contentType = response && response.headers
+                            ? String(response.headers.get('content-type') || '').toLowerCase()
+                            : '';
+                        const isStreamingResponse = response &&
+                            response.status >= 200 &&
+                            response.status !== 204 &&
+                            response.status !== 205 &&
+                            response.status !== 304 &&
+                            response.body &&
+                            typeof response.body.getReader === 'function' &&
+                            (contentType.includes('text/event-stream') || contentType.includes('application/x-ndjson'));
+                        if (!isStreamingResponse) {
+                            endTask(taskId);
+                            return response;
+                        }
+                        const reader = response.body.getReader();
+                        const wrappedStream = new ReadableStream({
+                            pull: function(controller) {
+                                return reader.read().then(function(result) {
+                                    if (result.done) {
+                                        endTask(taskId);
+                                        controller.close();
+                                        return;
+                                    }
+                                    controller.enqueue(result.value);
+                                }, function(err) {
+                                    endTask(taskId);
+                                    controller.error(err);
+                                });
+                            },
+                            cancel: function(reason) {
+                                endTask(taskId);
+                                return reader.cancel(reason);
+                            }
+                        });
+                        const wrappedResponse = new Response(wrappedStream, {
+                            status: response.status,
+                            statusText: response.statusText,
+                            headers: response.headers
+                        });
+                        try {
+                            Object.defineProperty(wrappedResponse, 'url', { value: response.url || '' });
+                        } catch (_) {}
+                        return wrappedResponse;
+                    }, function(err) {
+                        endTask(taskId);
+                        throw err;
+                    });
+                };
+            })();
         """.trimIndent()
     }
 

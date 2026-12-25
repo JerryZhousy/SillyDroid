@@ -33,6 +33,7 @@ class BootstrapHostConfigStore(context: Context) : HostPreferencesRepository {
         private const val browserPageZoomPercentKey = "browser-page-zoom-percent"
         private const val launchWebViewOnReadyKey = "launch-webview-on-ready"
         private const val backgroundHealthCheckEnabledKey = "background-health-check-enabled"
+        private const val backgroundRequestKeepAliveEnabledKey = "background-request-keep-alive-enabled"
         private const val tavernServerLaunchModeKey = "tavern-server-launch-mode"
         private const val tavernServerFastLaunchEnabledKey = "tavern-server-fast-launch-enabled"
         private const val tavernRuntimePatchEnabledKey = "tavern-runtime-patch-enabled"
@@ -165,6 +166,14 @@ class BootstrapHostConfigStore(context: Context) : HostPreferencesRepository {
         set(value) {
             preferences.edit()
                 .putBoolean(backgroundHealthCheckEnabledKey, value)
+                .apply()
+        }
+
+    override var backgroundRequestKeepAliveEnabled: Boolean
+        get() = preferences.getBoolean(backgroundRequestKeepAliveEnabledKey, true)
+        set(value) {
+            preferences.edit()
+                .putBoolean(backgroundRequestKeepAliveEnabledKey, value)
                 .apply()
         }
 

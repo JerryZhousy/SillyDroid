@@ -45,6 +45,8 @@ interface HostPreferencesRepository {
     var browserPageZoomPercent: Int
     var launchWebViewOnReady: Boolean
     var backgroundHealthCheckEnabled: Boolean
+    // 是否在检测到酒馆生成/流式请求时按需持有 WakeLock/WifiLock 保活；默认开启且空闲时自动释放。
+    var backgroundRequestKeepAliveEnabled: Boolean
     // Tavern 服务启动模式只调整宿主暴露给服务进程的命令环境，不改写酒馆源码或 config.yaml。
     var tavernServerLaunchMode: TavernServerLaunchMode
     // 兼容旧调用方：AUTO/FAST 都视为“快速路径”，只有 FULL 关闭快速路径。

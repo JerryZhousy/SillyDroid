@@ -144,9 +144,11 @@ function getBridge() {
 
 function resolveHostManagedSwitchState(hostInfo = getHostVersionInfo()) {
     return {
-        // 悬浮球和下拉刷新都由 Android 宿主偏好持久化；扩展面板首屏必须读宿主真实值，不能退回本地默认值。
+        // 悬浮球、下拉刷新和后台请求保活都由 Android 宿主偏好持久化；扩展面板首屏必须读宿主真实值，不能退回本地默认值。
         floatingBubbleEnabled: hostInfo?.floatingLogBubbleEnabled === true,
         pullRefreshEnabled: hostInfo?.webViewPullRefreshEnabled === true,
+        backgroundRequestKeepAliveEnabled: hostInfo?.backgroundRequestKeepAliveEnabled !== false,
+        ignoringBatteryOptimizations: hostInfo?.ignoringBatteryOptimizations === true,
     };
 }
 
@@ -160,6 +162,9 @@ function resolveHostPanelCapabilities(hostInfo = getHostVersionInfo()) {
         canReloadTavern: Boolean(bridge && typeof bridge.reloadTavern === 'function'),
         canToggleFloatingBubble: Boolean(bridge && typeof bridge.setFloatingLogsBubbleEnabled === 'function'),
         canTogglePullRefresh: Boolean(bridge && typeof bridge.setWebViewPullRefreshEnabled === 'function'),
+        canToggleBackgroundKeepAlive: Boolean(bridge && typeof bridge.setBackgroundRequestKeepAliveEnabled === 'function'),
+        canRequestIgnoreBatteryOptimizations: Boolean(bridge && typeof bridge.requestIgnoreBatteryOptimizations === 'function'),
+        canOpenOemBackgroundSettings: Boolean(bridge && typeof bridge.openOemBackgroundSettings === 'function'),
         showNotificationSection: Boolean(notificationBridge),
     };
 }
@@ -1003,6 +1008,68 @@ async function setWebViewPullRefreshEnabled(enabled) {
     return { updated: true };
 }
 
+async function setBackgroundRequestKeepAliveEnabled(enabled) {
+    const bridge = getBridge();
+    if (!bridge || typeof bridge.setBackgroundRequestKeepAliveEnabled !== 'function') {
+        toastr.warning('安卓后台保活桥不可用，请确认应用版本。', popupTitle);
+        return { updated: false };
+    }
+
+    const updated = bridge.setBackgroundRequestKeepAliveEnabled(enabled) === true;
+    if (!updated) {
+        toastr.warning(enabled ? '暂时无法启用后台请求保活。' : '暂时无法关闭后台请求保活。', popupTitle);
+        return { updated: false };
+    }
+
+    toastr[enabled ? 'success' : 'info'](enabled ? '已启用后台请求保活。' : '已关闭后台请求保活。', popupTitle);
+    syncSettingsPanel();
+    return { updated: true };
+}
+
+function readBackgroundKeepAliveStatus(hostInfo = getHostVersionInfo()) {
+    const bridge = getBridge();
+    if (bridge && typeof bridge.getBackgroundKeepAliveStatus === 'function') {
+        try {
+            const parsed = JSON.parse(String(bridge.getBackgroundKeepAliveStatus() || '{}'));
+            if (parsed && typeof parsed === 'object') {
+                return parsed;
+            }
+        } catch (_) {}
+    }
+    return {
+        enabled: hostInfo?.backgroundRequestKeepAliveEnabled !== false,
+        activeTaskCount: 0,
+        lockHeld: false,
+        ignoringBatteryOptimizations: hostInfo?.ignoringBatteryOptimizations === true,
+    };
+}
+
+function requestIgnoreBatteryOptimizationsFromPanel() {
+    const bridge = getBridge();
+    if (!bridge || typeof bridge.requestIgnoreBatteryOptimizations !== 'function') {
+        toastr.warning('当前应用版本不支持直接跳转电池优化设置。', popupTitle);
+        return;
+    }
+
+    const launched = bridge.requestIgnoreBatteryOptimizations() === true;
+    if (!launched) {
+        toastr.warning('无法打开系统电池优化设置。', popupTitle);
+    }
+}
+
+function openOemBackgroundSettingsFromPanel() {
+    const bridge = getBridge();
+    if (!bridge || typeof bridge.openOemBackgroundSettings !== 'function') {
+        toastr.warning('当前应用版本不支持直接跳转厂商后台设置。', popupTitle);
+        return;
+    }
+
+    const launched = bridge.openOemBackgroundSettings() === true;
+    if (!launched) {
+        toastr.warning('无法打开厂商后台保活设置。', popupTitle);
+    }
+}
+
 function removeThemeStylesheet() {
     document.getElementById(themeStylesheetId)?.remove();
 }
@@ -1575,6 +1642,30 @@ function buildSettingsPanel() {
     pullRefreshSwitch.toggleAttribute('hidden', !hostCapabilities.canTogglePullRefresh);
     hostGrid.appendChild(pullRefreshSwitch);
 
+    const keepAliveSwitch = createSwitchControl(
+        'sillydroid_android_host_bg_keep_alive',
+        '后台请求保活',
+        hostManagedState.backgroundRequestKeepAliveEnabled
+    );
+    keepAliveSwitch.toggleAttribute('hidden', !hostCapabilities.canToggleBackgroundKeepAlive);
+    hostGrid.appendChild(keepAliveSwitch);
+
+    const batteryOptButton = createActionButton(
+        'sillydroid_android_host_battery_optimization',
+        hostManagedState.ignoringBatteryOptimizations ? '电池优化已忽略' : '忽略电池优化',
+        'fa-solid fa-battery-full'
+    );
+    batteryOptButton.toggleAttribute('hidden', !hostCapabilities.canRequestIgnoreBatteryOptimizations);
+    hostGrid.appendChild(batteryOptButton);
+
+    const oemBgButton = createActionButton(
+        'sillydroid_android_host_oem_bg_settings',
+        '厂商后台保活设置',
+        'fa-solid fa-shield-halved'
+    );
+    oemBgButton.toggleAttribute('hidden', !hostCapabilities.canOpenOemBackgroundSettings);
+    hostGrid.appendChild(oemBgButton);
+
     hostGrid.appendChild(createSwitchControl(
         'sillydroid_android_host_compact_chat',
         '聊天紧凑模式',
@@ -1661,6 +1752,9 @@ function syncSettingsPanel() {
     const versionButton = document.getElementById('sillydroid_android_host_version_info');
     const bubbleToggle = document.getElementById('sillydroid_android_host_floating_bubble');
     const pullRefreshToggle = document.getElementById('sillydroid_android_host_pull_refresh');
+    const keepAliveToggle = document.getElementById('sillydroid_android_host_bg_keep_alive');
+    const batteryOptButton = document.getElementById('sillydroid_android_host_battery_optimization');
+    const oemBgButton = document.getElementById('sillydroid_android_host_oem_bg_settings');
     const compactChatToggle = document.getElementById('sillydroid_android_host_compact_chat');
     const unifyMultipleSelectToggle = document.getElementById('sillydroid_android_host_unify_multiple_select');
     const notificationToggle = document.getElementById('sillydroid_android_host_notification');
@@ -1695,6 +1789,24 @@ function syncSettingsPanel() {
     if (pullRefreshToggle instanceof HTMLInputElement) {
         setElementHidden(pullRefreshToggle.closest('.sillydroid-host-control'), !hostCapabilities.canTogglePullRefresh);
         pullRefreshToggle.checked = hostManagedState.pullRefreshEnabled;
+    }
+
+    const keepAliveStatus = readBackgroundKeepAliveStatus(hostInfo);
+    if (keepAliveToggle instanceof HTMLInputElement) {
+        setElementHidden(keepAliveToggle.closest('.sillydroid-host-control'), !hostCapabilities.canToggleBackgroundKeepAlive);
+        keepAliveToggle.checked = keepAliveStatus.enabled !== false;
+    }
+
+    if (batteryOptButton instanceof HTMLButtonElement) {
+        setElementHidden(batteryOptButton, !hostCapabilities.canRequestIgnoreBatteryOptimizations);
+        const label = batteryOptButton.querySelector('span');
+        if (label) {
+            label.textContent = keepAliveStatus.ignoringBatteryOptimizations === true ? '电池优化已忽略' : '忽略电池优化';
+        }
+    }
+
+    if (oemBgButton instanceof HTMLButtonElement) {
+        setElementHidden(oemBgButton, !hostCapabilities.canOpenOemBackgroundSettings);
     }
 
     if (compactChatToggle instanceof HTMLInputElement) {
@@ -2402,6 +2514,9 @@ function observeAndroidMultipleSelect2() {
 function bindSettingsPanelEvents() {
     const bubbleToggle = document.getElementById('sillydroid_android_host_floating_bubble');
     const pullRefreshToggle = document.getElementById('sillydroid_android_host_pull_refresh');
+    const keepAliveToggle = document.getElementById('sillydroid_android_host_bg_keep_alive');
+    const batteryOptButton = document.getElementById('sillydroid_android_host_battery_optimization');
+    const oemBgButton = document.getElementById('sillydroid_android_host_oem_bg_settings');
     const compactChatToggle = document.getElementById('sillydroid_android_host_compact_chat');
     const unifyMultipleSelectToggle = document.getElementById('sillydroid_android_host_unify_multiple_select');
     const notificationToggle = document.getElementById('sillydroid_android_host_notification');
@@ -2438,6 +2553,30 @@ function bindSettingsPanelEvents() {
             if (!result.updated) {
                 pullRefreshToggle.checked = resolveHostManagedSwitchState(getHostVersionInfo()).pullRefreshEnabled;
             }
+        });
+    }
+
+    if (keepAliveToggle instanceof HTMLInputElement && !keepAliveToggle.dataset.sillydroidBound) {
+        keepAliveToggle.dataset.sillydroidBound = 'true';
+        keepAliveToggle.addEventListener('change', async () => {
+            const result = await setBackgroundRequestKeepAliveEnabled(keepAliveToggle.checked);
+            if (!result.updated) {
+                keepAliveToggle.checked = readBackgroundKeepAliveStatus(getHostVersionInfo()).enabled !== false;
+            }
+        });
+    }
+
+    if (batteryOptButton instanceof HTMLButtonElement && !batteryOptButton.dataset.sillydroidBound) {
+        batteryOptButton.dataset.sillydroidBound = 'true';
+        batteryOptButton.addEventListener('click', () => {
+            requestIgnoreBatteryOptimizationsFromPanel();
+        });
+    }
+
+    if (oemBgButton instanceof HTMLButtonElement && !oemBgButton.dataset.sillydroidBound) {
+        oemBgButton.dataset.sillydroidBound = 'true';
+        oemBgButton.addEventListener('click', () => {
+            openOemBackgroundSettingsFromPanel();
         });
     }
 

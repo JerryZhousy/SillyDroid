@@ -34,6 +34,7 @@ import com.jm.sillydroid.domain.logs.HostLogRepository
 import com.jm.sillydroid.domain.notification.HostNotificationService
 import com.jm.sillydroid.domain.notification.HostDownloadNotificationCoordinator
 import com.jm.sillydroid.domain.extensions.ExtensionsRepository
+import com.jm.sillydroid.domain.runtime.BackgroundRequestKeepAliveController
 import com.jm.sillydroid.domain.runtime.HostAppForegroundState
 import com.jm.sillydroid.domain.runtime.RuntimeLogManager
 import com.jm.sillydroid.domain.settings.DataArchiveRepository
@@ -87,6 +88,16 @@ class AppGraph(
 
     override val appForegroundState: HostAppForegroundState
         get() = appForegroundStateStore
+
+    override val backgroundRequestKeepAliveController: BackgroundRequestKeepAliveController by lazy {
+        BackgroundRequestKeepAliveControllerImpl(
+            context = application,
+            hostPreferences = hostConfigStore,
+            diagnosticSink = { body ->
+                hostLogRepository.recordHostDiagnostic(category = "keep_alive", body = body)
+            }
+        )
+    }
 
     override val runtimeLogManager: RuntimeLogManager by lazy {
         HostRuntimeLogManager(application)

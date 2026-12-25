@@ -183,6 +183,18 @@ class SettingsActivityViewModelResultFlagsTest {
         assertTrue(repository.tavernRuntimePatchSettingOverrides.isEmpty())
     }
 
+    @Test
+    fun `background request keep alive defaults enabled and updates repository`() {
+        val repository = FakeHostPreferencesRepository()
+        val viewModel = SettingsActivityViewModel(repository)
+
+        assertTrue(viewModel.uiState.value.backgroundRequestKeepAliveEnabled)
+        viewModel.setBackgroundRequestKeepAliveEnabled(false)
+
+        assertFalse(repository.backgroundRequestKeepAliveEnabled)
+        assertFalse(viewModel.uiState.value.backgroundRequestKeepAliveEnabled)
+    }
+
     private class FakeHostPreferencesRepository : HostPreferencesRepository {
         override var servicePort: Int = 8000
         override var nodeMaxOldSpaceMb: Int = 0
@@ -193,6 +205,7 @@ class SettingsActivityViewModelResultFlagsTest {
         override var browserPageZoomPercent: Int = 100
         override var launchWebViewOnReady: Boolean = true
         override var backgroundHealthCheckEnabled: Boolean = false
+        override var backgroundRequestKeepAliveEnabled: Boolean = true
         override var tavernServerLaunchMode: TavernServerLaunchMode = TavernServerLaunchMode.AUTO
         override var tavernRuntimePatchEnabled: Boolean = false
         override var tavernRuntimePatchDisabledModuleIds: Set<String> = emptySet()

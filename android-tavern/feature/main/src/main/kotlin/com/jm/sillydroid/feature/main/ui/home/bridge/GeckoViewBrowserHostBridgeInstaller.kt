@@ -63,7 +63,14 @@ class GeckoViewBrowserHostBridgeInstaller(
             reloadTavern = actions.reloadTavern,
             hostVersionInfoJson = actions.hostVersionInfoJson,
             systemInfoJson = actions.systemInfoJson,
-            recordWebPerformanceDiagnosticPayload = actions.recordWebPerformanceDiagnosticPayload
+            recordWebPerformanceDiagnosticPayload = actions.recordWebPerformanceDiagnosticPayload,
+            beginBackgroundKeepAliveHandler = actions.beginBackgroundKeepAlive,
+            heartbeatBackgroundKeepAliveHandler = actions.heartbeatBackgroundKeepAlive,
+            endBackgroundKeepAliveHandler = actions.endBackgroundKeepAlive,
+            setBackgroundRequestKeepAliveEnabledHandler = actions.setBackgroundRequestKeepAliveEnabled,
+            backgroundKeepAliveStatusJsonHandler = actions.backgroundKeepAliveStatusJson,
+            requestIgnoreBatteryOptimizationsHandler = actions.requestIgnoreBatteryOptimizations,
+            openOemBackgroundSettingsHandler = actions.openOemBackgroundSettings
         )
     }
 
@@ -286,6 +293,16 @@ class GeckoViewBrowserHostBridgeInstaller(
             "getHostVersionInfo" -> androidHostBridge.getHostVersionInfo()
             "getSystemInfo" -> androidHostBridge.getSystemInfo()
             "recordWebPerformanceDiagnostic" -> androidHostBridge.recordWebPerformanceDiagnostic(data.asString())
+            "beginBackgroundKeepAlive" -> androidHostBridge.beginBackgroundKeepAlive(
+                GeckoNativeMessageCodec.objectString(data, "taskId"),
+                GeckoNativeMessageCodec.objectString(data, "label")
+            )
+            "heartbeatBackgroundKeepAlive" -> androidHostBridge.heartbeatBackgroundKeepAlive(data.asString())
+            "endBackgroundKeepAlive" -> androidHostBridge.endBackgroundKeepAlive(data.asString())
+            "setBackgroundRequestKeepAliveEnabled" -> androidHostBridge.setBackgroundRequestKeepAliveEnabled(data.asBoolean())
+            "getBackgroundKeepAliveStatus" -> androidHostBridge.getBackgroundKeepAliveStatus()
+            "requestIgnoreBatteryOptimizations" -> androidHostBridge.requestIgnoreBatteryOptimizations()
+            "openOemBackgroundSettings" -> androidHostBridge.openOemBackgroundSettings()
             "notification.show" -> notificationBridge.showNotification(data.asString())
             "notification.playAlertSound" -> notificationBridge.playAlertSound()
             "notification.permissionState" -> notificationBridge.permissionState()

@@ -56,6 +56,9 @@ class BootstrapSettingsScreenController(
     private val floatingLogsSwitch: MaterialSwitch,
     private val backgroundOnlyModeSwitch: MaterialSwitch,
     private val backgroundHealthCheckSwitch: MaterialSwitch,
+    private val backgroundRequestKeepAliveSwitch: MaterialSwitch,
+    private val batteryOptimizationRow: View,
+    private val oemBackgroundRow: View,
     private val launchModeRow: View,
     private val tavernRuntimePatchRow: View,
     private val tavernRuntimePatchConfigureButton: MaterialButton,
@@ -113,6 +116,9 @@ class BootstrapSettingsScreenController(
         floatingLogsSwitch.isEnabled = !busy
         backgroundOnlyModeSwitch.isEnabled = !busy
         backgroundHealthCheckSwitch.isEnabled = !busy
+        backgroundRequestKeepAliveSwitch.isEnabled = !busy
+        batteryOptimizationRow.isEnabled = !busy
+        oemBackgroundRow.isEnabled = !busy
         launchModeRow.isEnabled = !busy
         tavernRuntimePatchRow.isEnabled = !busy
         tavernRuntimePatchConfigureButton.isEnabled = !busy

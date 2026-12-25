@@ -256,6 +256,7 @@ class HostLogBundleInfoFormatterTest {
             browserPageZoomPercent = 100,
             launchWebViewOnReady = true,
             backgroundHealthCheckEnabled = false,
+            backgroundRequestKeepAliveEnabled = true,
             tavernServerLaunchMode = TavernServerLaunchMode.AUTO,
             tavernServerFastLaunchEnabled = true,
             tavernRuntimePatchEnabled = true,

@@ -14,6 +14,7 @@ data class SettingsActivityUiState(
     val nodeMaxSemiSpaceMb: Int = 0,
     val backgroundOnlyModeEnabled: Boolean = false,
     val backgroundHealthCheckEnabled: Boolean = false,
+    val backgroundRequestKeepAliveEnabled: Boolean = true,
     val tavernServerLaunchMode: TavernServerLaunchMode = TavernServerLaunchMode.AUTO,
     val tavernRuntimePatchEnabled: Boolean = false,
     val tavernRuntimePatchDisabledModuleIds: Set<String> = emptySet(),

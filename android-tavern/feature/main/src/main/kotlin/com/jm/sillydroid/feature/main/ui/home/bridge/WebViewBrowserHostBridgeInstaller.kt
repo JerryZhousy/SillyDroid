@@ -93,7 +93,14 @@ class WebViewBrowserHostBridgeInstaller(
                 reloadTavern = actions.reloadTavern,
                 hostVersionInfoJson = actions.hostVersionInfoJson,
                 systemInfoJson = actions.systemInfoJson,
-                recordWebPerformanceDiagnosticPayload = actions.recordWebPerformanceDiagnosticPayload
+                recordWebPerformanceDiagnosticPayload = actions.recordWebPerformanceDiagnosticPayload,
+                beginBackgroundKeepAliveHandler = actions.beginBackgroundKeepAlive,
+                heartbeatBackgroundKeepAliveHandler = actions.heartbeatBackgroundKeepAlive,
+                endBackgroundKeepAliveHandler = actions.endBackgroundKeepAlive,
+                setBackgroundRequestKeepAliveEnabledHandler = actions.setBackgroundRequestKeepAliveEnabled,
+                backgroundKeepAliveStatusJsonHandler = actions.backgroundKeepAliveStatusJson,
+                requestIgnoreBatteryOptimizationsHandler = actions.requestIgnoreBatteryOptimizations,
+                openOemBackgroundSettingsHandler = actions.openOemBackgroundSettings
             ),
             androidHostBridgeName
         )

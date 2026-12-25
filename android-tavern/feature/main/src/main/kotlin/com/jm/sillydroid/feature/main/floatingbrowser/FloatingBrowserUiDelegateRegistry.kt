@@ -41,7 +41,15 @@ class FloatingBrowserUiDelegateRegistry(
      *
      * 通知存活判断基于浏览器会话；所有 Activity 专属动作在无 delegate 时安全忽略。
      */
-    fun createProcessActions(): BrowserHostBridgeActions {
+    fun createProcessActions(
+        beginBackgroundKeepAlive: (taskId: String, label: String) -> Boolean = { _, _ -> false },
+        heartbeatBackgroundKeepAlive: (taskId: String) -> Boolean = { false },
+        endBackgroundKeepAlive: (taskId: String) -> Boolean = { false },
+        setBackgroundRequestKeepAliveEnabled: (Boolean) -> Unit = {},
+        backgroundKeepAliveStatusJson: () -> String = { "{}" },
+        requestIgnoreBatteryOptimizations: () -> Boolean = { false },
+        openOemBackgroundSettings: () -> Boolean = { false }
+    ): BrowserHostBridgeActions {
         return BrowserHostBridgeActions(
             isHostActive = isBrowserSessionActive,
             runOnUiThread = { action -> currentDelegate()?.runOnUiThread?.invoke(action) },
@@ -71,6 +79,19 @@ class FloatingBrowserUiDelegateRegistry(
             },
             showDownloadFailure = { report ->
                 currentDelegate()?.showDownloadFailure?.invoke(report)
+            },
+            beginBackgroundKeepAlive = beginBackgroundKeepAlive,
+            heartbeatBackgroundKeepAlive = heartbeatBackgroundKeepAlive,
+            endBackgroundKeepAlive = endBackgroundKeepAlive,
+            setBackgroundRequestKeepAliveEnabled = setBackgroundRequestKeepAliveEnabled,
+            backgroundKeepAliveStatusJson = backgroundKeepAliveStatusJson,
+            requestIgnoreBatteryOptimizations = {
+                currentDelegate()?.requestIgnoreBatteryOptimizations?.invoke()
+                    ?: requestIgnoreBatteryOptimizations()
+            },
+            openOemBackgroundSettings = {
+                currentDelegate()?.openOemBackgroundSettings?.invoke()
+                    ?: openOemBackgroundSettings()
             }
         )
     }

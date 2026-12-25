@@ -34,6 +34,7 @@ class SettingsActivityViewModel(
             nodeMaxSemiSpaceMb = hostPreferencesRepository.nodeMaxSemiSpaceMb,
             backgroundOnlyModeEnabled = !hostPreferencesRepository.launchWebViewOnReady,
             backgroundHealthCheckEnabled = hostPreferencesRepository.backgroundHealthCheckEnabled,
+            backgroundRequestKeepAliveEnabled = hostPreferencesRepository.backgroundRequestKeepAliveEnabled,
             tavernServerLaunchMode = hostPreferencesRepository.tavernServerLaunchMode,
             tavernRuntimePatchEnabled = hostPreferencesRepository.tavernRuntimePatchEnabled,
             tavernRuntimePatchDisabledModuleIds = hostPreferencesRepository.tavernRuntimePatchDisabledModuleIds,
@@ -72,6 +73,13 @@ class SettingsActivityViewModel(
             hostPreferencesRepository.floatingLogBubbleEnabled = enabled
         }
         _uiState.update { current -> current.copy(floatingLogsEnabled = enabled) }
+    }
+
+    fun setBackgroundRequestKeepAliveEnabled(enabled: Boolean) {
+        if (hostPreferencesRepository.backgroundRequestKeepAliveEnabled != enabled) {
+            hostPreferencesRepository.backgroundRequestKeepAliveEnabled = enabled
+        }
+        _uiState.update { current -> current.copy(backgroundRequestKeepAliveEnabled = enabled) }
     }
 
     fun setHostDisplayMode(mode: HostDisplayMode) {

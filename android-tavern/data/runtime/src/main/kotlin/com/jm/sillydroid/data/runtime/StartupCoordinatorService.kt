@@ -18,10 +18,13 @@ import com.jm.sillydroid.core.model.bootstrap.BootstrapSessionSnapshot
 import com.jm.sillydroid.core.model.bootstrap.isHttpReadyTransitionSnapshot
 import com.jm.sillydroid.domain.app.SillyDroidAppGraphProvider
 import com.jm.sillydroid.domain.notification.HostNotificationService
+import com.jm.sillydroid.domain.runtime.BackgroundRequestKeepAliveController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class StartupCoordinatorService : Service() {
@@ -49,6 +52,9 @@ class StartupCoordinatorService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var sessionManager: BootstrapSessionManager
     private lateinit var hostNotificationService: HostNotificationService
+    private lateinit var backgroundKeepAliveController: BackgroundRequestKeepAliveController
+    @Volatile
+    private var activeBackgroundRequestCount: Int = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -57,13 +63,39 @@ class StartupCoordinatorService : Service() {
         BootstrapSessionRuntimeStore.reset()
         val graph = (applicationContext as SillyDroidAppGraphProvider).sillyDroidAppGraph
         hostNotificationService = graph.hostNotificationService
+        backgroundKeepAliveController = graph.backgroundRequestKeepAliveController
         hostNotificationService.ensureChannels()
         // startForegroundService 到 Service.onStartCommand 之间存在系统超时窗口；
         // 先用当前启动快照进入 foreground，再做日志与会话管理器初始化，避免重启/设置返回时被系统判定未及时前台化。
         runCatching {
-            hostNotificationService.postForeground(this, buildForegroundNotificationSpec(BootstrapSessionRuntimeStore.snapshot.value))
+            hostNotificationService.postForeground(
+                this,
+                buildForegroundNotificationSpec(
+                    BootstrapSessionRuntimeStore.snapshot.value,
+                    activeBackgroundRequestCount
+                )
+            )
         }.onFailure { error ->
             Log.w(LOG_TAG, "Initial foreground notification post failed.", error)
+        }
+        serviceScope.launch {
+            backgroundKeepAliveController.state
+                .map { snapshot -> if (snapshot.enabled) snapshot.activeTaskCount else 0 }
+                .distinctUntilChanged()
+                .collect { count ->
+                    activeBackgroundRequestCount = count
+                    val currentSnapshot = BootstrapSessionRuntimeStore.snapshot.value
+                    if (shouldShowForegroundReadyState(currentSnapshot)) {
+                        runCatching {
+                            hostNotificationService.postForeground(
+                                this@StartupCoordinatorService,
+                                buildForegroundNotificationSpec(currentSnapshot, count)
+                            )
+                        }.onFailure { error ->
+                            Log.w(LOG_TAG, "Foreground keep-alive notification update failed.", error)
+                        }
+                    }
+                }
         }
         graph.runtimeLogManager.initializeForAppStart()
         sessionManager = BootstrapSessionManager(
@@ -77,7 +109,10 @@ class StartupCoordinatorService : Service() {
                 // 前台通知的进度更新在边缘时序下也可能触发前台启动限制异常；
                 // 已运行会话的通知刷新失败不致命，这里只记录并跳过本次更新。
                 runCatching {
-                    hostNotificationService.postForeground(this@StartupCoordinatorService, buildForegroundNotificationSpec(snapshot))
+                    hostNotificationService.postForeground(
+                        this@StartupCoordinatorService,
+                        buildForegroundNotificationSpec(snapshot, activeBackgroundRequestCount)
+                    )
                 }.onFailure { error ->
                     Log.w(LOG_TAG, "Foreground notification update failed.", error)
                 }
@@ -109,7 +144,10 @@ class StartupCoordinatorService : Service() {
         try {
             hostNotificationService.postForeground(
                 this,
-                buildForegroundNotificationSpec(BootstrapSessionRuntimeStore.snapshot.value)
+                buildForegroundNotificationSpec(
+                    BootstrapSessionRuntimeStore.snapshot.value,
+                    activeBackgroundRequestCount
+                )
             )
         } catch (error: Exception) {
             // Android 12+ 从后台路径启动前台服务可能被系统拒绝（如 ForegroundServiceStartNotAllowedException）。
@@ -124,6 +162,9 @@ class StartupCoordinatorService : Service() {
     }
 
     override fun onDestroy() {
+        if (::backgroundKeepAliveController.isInitialized) {
+            backgroundKeepAliveController.releaseAll()
+        }
         sessionManager.close()
         serviceScope.cancel()
         hostNotificationService.remove(foregroundNotificationKey)
@@ -132,11 +173,17 @@ class StartupCoordinatorService : Service() {
 
     // 前台通知的 ready 态文案需要明确告诉用户“当前已经能回到酒馆”，
     // 不能只停留在通用的“已启动”描述，否则用户仍然不知道点击通知后的结果。
-    private fun resolveNotificationContentText(snapshot: BootstrapSessionSnapshot): String {
-        return resolveForegroundNotificationContentText(snapshot)
+    private fun resolveNotificationContentText(
+        snapshot: BootstrapSessionSnapshot,
+        activeRequestCount: Int = 0
+    ): String {
+        return resolveForegroundNotificationContentText(snapshot, activeRequestCount)
     }
 
-    private fun buildForegroundNotificationSpec(snapshot: BootstrapSessionSnapshot): HostNotificationSpec {
+    private fun buildForegroundNotificationSpec(
+        snapshot: BootstrapSessionSnapshot,
+        activeRequestCount: Int = 0
+    ): HostNotificationSpec {
         val normalizedProgress = snapshot.progressPercent.coerceIn(0, 100)
         val showReadyState = shouldShowForegroundReadyState(snapshot)
         val progress = when {
@@ -147,7 +194,7 @@ class StartupCoordinatorService : Service() {
                 max = 100
             )
         }
-        val contentText = resolveNotificationContentText(snapshot)
+        val contentText = resolveNotificationContentText(snapshot, activeRequestCount)
         val ongoing = snapshot.lifecycle == BootstrapLifecycle.RUNNING ||
             snapshot.lifecycle == BootstrapLifecycle.READY_MONITORING ||
             snapshot.lifecycle == BootstrapLifecycle.RESTART_SCHEDULED ||
@@ -185,10 +232,17 @@ internal fun shouldShowForegroundReadyState(snapshot: BootstrapSessionSnapshot):
         snapshot.isHttpReadyTransitionSnapshot()
 }
 
-internal fun resolveForegroundNotificationContentText(snapshot: BootstrapSessionSnapshot): String {
+internal fun resolveForegroundNotificationContentText(
+    snapshot: BootstrapSessionSnapshot,
+    activeBackgroundRequestCount: Int = 0
+): String {
     val normalizedProgress = snapshot.progressPercent.coerceIn(0, 100)
     if (shouldShowForegroundReadyState(snapshot)) {
-        return "SillyTavern 已启动，点击返回酒馆"
+        return if (activeBackgroundRequestCount > 0) {
+            "正在后台保持 $activeBackgroundRequestCount 个请求运行，点击返回酒馆"
+        } else {
+            "SillyTavern 已启动，点击返回酒馆"
+        }
     }
     return if (snapshot.derivedUiFlags.showProgress && normalizedProgress > 0) {
         "${snapshot.statusMessage} (${normalizedProgress}%)"
