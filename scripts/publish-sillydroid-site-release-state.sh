@@ -263,7 +263,10 @@ for release in stable_releases:
     if not apk_asset or not apk_asset.get("browser_download_url"):
         continue
 
-    state = build_ready_state(release, metadata, apk_asset)
+    try:
+        state = build_ready_state(release, metadata, apk_asset)
+    except (AttributeError, TypeError, ValueError):
+        continue
     break
 
 if state is None:

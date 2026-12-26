@@ -36,21 +36,35 @@ Usage: build-tavern-android-runtime-image.sh [--runtime-rid linux-arm64] [--outp
 EOF
 }
 
+require_option_value() {
+    local option="$1"
+    local value="${2:-}"
+    if [[ -z "$value" || "$value" == --* ]]; then
+        echo "Missing value for $option" >&2
+        usage >&2
+        exit 2
+    fi
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --runtime-rid)
+            require_option_value "$1" "${2:-}"
             runtime_rid="$2"
             shift 2
             ;;
         --output)
+            require_option_value "$1" "${2:-}"
             output_path="$2"
             shift 2
             ;;
         --artifact-name)
+            require_option_value "$1" "${2:-}"
             artifact_name="$2"
             shift 2
             ;;
         --metadata-out)
+            require_option_value "$1" "${2:-}"
             metadata_path="$2"
             shift 2
             ;;

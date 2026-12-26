@@ -475,8 +475,13 @@ copy_termux_host_library_for_jni() {
     local needed_name="$3"
     local source_path=''
     local destination_name=''
+    local unversioned_name=''
 
     source_path="$source_root/lib/$needed_name"
+    if [[ ! -e "$source_path" && "$needed_name" == *.so.* ]]; then
+        unversioned_name="${needed_name%%.so.*}.so"
+        source_path="$source_root/lib/$unversioned_name"
+    fi
     assert_path_exists "$source_path" "缺少 Termux host runtime 依赖库：$needed_name"
     destination_name="$needed_name"
 

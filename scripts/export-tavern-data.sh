@@ -1526,6 +1526,16 @@ copy_extensions_payload() {
     fi
 }
 
+require_option_value() {
+    local option="$1"
+    local value="${2:-}"
+    if [[ -z "$value" || "$value" == --* ]]; then
+        echo "Missing value for $option" >&2
+        usage >&2
+        exit 2
+    fi
+}
+
 main() {
     local output_dir=''
     local install_root_arg=''
@@ -1535,11 +1545,13 @@ main() {
     while (($# > 0)); do
         case "$1" in
             --output-dir)
-                output_dir="${2:-}"
+                require_option_value "$1" "${2:-}"
+                output_dir="$2"
                 shift 2
                 ;;
             --install-root)
-                install_root_arg="${2:-}"
+                require_option_value "$1" "${2:-}"
+                install_root_arg="$2"
                 shift 2
                 ;;
             -h|--help)
