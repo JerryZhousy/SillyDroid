@@ -39,29 +39,45 @@ upstream_base=''
 output_dir=''
 work_dir=''
 
+require_option_value() {
+    local option="$1"
+    local value="${2:-}"
+    if [[ -z "$value" || "$value" == --* ]]; then
+        echo "Missing value for $option" >&2
+        usage >&2
+        exit 2
+    fi
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --base-tag)
+            require_option_value "$1" "${2:-}"
             base_tag="$2"
             shift 2
             ;;
         --source-repo)
+            require_option_value "$1" "${2:-}"
             source_repo="$2"
             shift 2
             ;;
         --source-ref)
+            require_option_value "$1" "${2:-}"
             source_ref="$2"
             shift 2
             ;;
         --upstream-base)
+            require_option_value "$1" "${2:-}"
             upstream_base="$2"
             shift 2
             ;;
         --output-dir)
+            require_option_value "$1" "${2:-}"
             output_dir="$2"
             shift 2
             ;;
         --work-dir)
+            require_option_value "$1" "${2:-}"
             work_dir="$2"
             shift 2
             ;;

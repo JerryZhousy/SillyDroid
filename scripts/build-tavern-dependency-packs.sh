@@ -663,11 +663,11 @@ EOF
     git_pack_archive_name="dependency-git-v${safe_git_version}-${runtime_rid}.zip"
     git_pack_archive_path="$resolved_target_root/$git_pack_archive_name"
 
-    mapfile -t git_packaged_files < <(find "$git_pack_root" -type f -printf '%P\n' | LC_ALL=C sort)
     dedup_report="$(deduplicate_pack_files "$git_pack_root/git" '.sillydroid-dedup-links.tsv')"
     if [[ -n "$dedup_report" ]]; then
         sillydroid_log "git dependency pack 去重结果：$dedup_report"
     fi
+    mapfile -t git_packaged_files < <(find "$git_pack_root" -type f -printf '%P\n' | LC_ALL=C sort)
     sillydroid_log "开始归档 git dependency pack：$git_pack_archive_path"
     "$JAVA_HOME/bin/jar" --create --file "$git_pack_archive_path" --no-manifest -C "$git_pack_root" .
 

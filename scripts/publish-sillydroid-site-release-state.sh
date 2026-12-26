@@ -249,7 +249,12 @@ for release in stable_releases:
     if not metadata_url:
         continue
 
-    metadata = fetch_json(metadata_url)
+    try:
+        metadata = fetch_json(metadata_url)
+    except Exception:
+        continue
+    if not isinstance(metadata, dict):
+        continue
     if metadata.get("build_type") != "release":
         continue
 

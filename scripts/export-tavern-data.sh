@@ -1592,7 +1592,7 @@ main() {
     plugins_root="$install_root/plugins"
 
     step "准备临时目录"
-    local temp_root stage_root
+    local stage_root
     temp_root="$(mktemp -d "$(default_temp_parent_dir)/st-export.XXXXXX")"
     stage_root="$temp_root/payload"
     mkdir -p "$stage_root/config" "$stage_root/data" "$stage_root/plugins" "$stage_root/public"
