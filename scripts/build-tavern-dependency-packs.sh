@@ -69,21 +69,35 @@ Usage: build-tavern-dependency-packs.sh [--runtime-rid linux-arm64] [--target-ro
 EOF
 }
 
+require_option_value() {
+    local option="$1"
+    local value="${2:-}"
+    if [[ -z "$value" || "$value" == --* ]]; then
+        echo "Missing value for $option" >&2
+        usage >&2
+        exit 2
+    fi
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --runtime-rid)
+            require_option_value "$1" "${2:-}"
             runtime_rid="$2"
             shift 2
             ;;
         --target-root)
+            require_option_value "$1" "${2:-}"
             target_root="$2"
             shift 2
             ;;
         --working-root)
+            require_option_value "$1" "${2:-}"
             working_root="$2"
             shift 2
             ;;
         --include)
+            require_option_value "$1" "${2:-}"
             include_packs="$2"
             include_explicit='1'
             shift 2

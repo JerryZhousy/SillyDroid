@@ -87,13 +87,25 @@ Usage: sync-tavern-android-bootstrap.sh [--tag <sillytavern-tag>] [--patch-set <
 EOF
 }
 
+require_option_value() {
+    local option="$1"
+    local value="${2:-}"
+    if [[ -z "$value" || "$value" == --* ]]; then
+        echo "Missing value for $option" >&2
+        usage >&2
+        exit 2
+    fi
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --tag)
+            require_option_value "$1" "${2:-}"
             SILLYDROID_TAVERN_TAG="$2"
             shift 2
             ;;
         --patch-set)
+            require_option_value "$1" "${2:-}"
             patch_set_id="$2"
             shift 2
             ;;
@@ -102,14 +114,17 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --runtime-rid)
+            require_option_value "$1" "${2:-}"
             runtime_rid="$2"
             shift 2
             ;;
         --target-root)
+            require_option_value "$1" "${2:-}"
             target_root="$2"
             shift 2
             ;;
         --working-root)
+            require_option_value "$1" "${2:-}"
             working_root="$2"
             shift 2
             ;;

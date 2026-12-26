@@ -142,7 +142,7 @@ def assert_sha256(value, field_name):
 
 
 def assert_non_negative_integer(value, field_name):
-    if not isinstance(value, int) or value < 0:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"Invalid {field_name}: expected non-negative integer.")
     return value
 

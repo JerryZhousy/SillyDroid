@@ -237,7 +237,11 @@ sillydroid_extract_archive_with_progress() {
     if [[ "$archive_path" == *.zip ]]; then
         unzip -q -o "$archive_path" -d "$destination_root"
     else
-        tar -xf "$archive_path" -C "$destination_root"
+        local -a tar_extract_args=(-xf "$archive_path" -C "$destination_root")
+        if [[ "$strip_components" != '0' ]]; then
+            tar_extract_args+=("--strip-components=$strip_components")
+        fi
+        tar "${tar_extract_args[@]}"
     fi
 }
 
