@@ -301,14 +301,28 @@ apply_tavern_source_patches() {
         return 0
     fi
 
-    # 先完整预检所有补丁，避免后续补丁失败时已落盘的补丁残留进“未应用”的源码包。
+    # 先在一份临时副本上按顺序预检所有补丁，避免后续补丁失败时已落盘的补丁残留进“未应用”的源码包。
+    # 不能对原始 payload 逐个 --check：补丁序列里后续提交可能依赖前面提交的改动。
+    local check_root=''
+    local failed_patch=''
+    check_root="$(mktemp -d)"
+    if ! cp -a "$payload_root/." "$check_root/"; then
+        rm -rf "$check_root"
+        abort_on_required_patch_failure "apply_check_failed(prepare_check_copy)"
+        return 0
+    fi
     for patch_file in "${patch_files[@]}"; do
         # core.autocrlf=false 保证补丁内容按 LF 原样落盘，避免 Windows 工作树把 CRLF 写进源码。
-        if ! git -C "$payload_root" -c core.autocrlf=false -c core.eol=lf apply --check -p1 --whitespace=nowarn "$patch_file" 2>/dev/null; then
-            abort_on_required_patch_failure "apply_check_failed($(basename "$patch_file"))"
-            return 0
+        if ! git -C "$check_root" -c core.autocrlf=false -c core.eol=lf apply -p1 --whitespace=nowarn "$patch_file" 2>/dev/null; then
+            failed_patch="$(basename "$patch_file")"
+            break
         fi
     done
+    rm -rf "$check_root"
+    if [[ -n "$failed_patch" ]]; then
+        abort_on_required_patch_failure "apply_check_failed($failed_patch)"
+        return 0
+    fi
 
     for patch_file in "${patch_files[@]}"; do
         if ! git -C "$payload_root" -c core.autocrlf=false -c core.eol=lf apply -p1 --whitespace=nowarn "$patch_file"; then

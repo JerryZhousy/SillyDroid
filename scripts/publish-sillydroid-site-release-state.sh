@@ -233,13 +233,17 @@ except FileNotFoundError:
 
 stable_releases = [
     release for release in releases
-    if release and release.get("draft") is not True and release.get("prerelease") is not True
+    if isinstance(release, dict) and release.get("draft") is not True and release.get("prerelease") is not True
 ]
-stable_releases.sort(key=lambda release: release.get("published_at") or release.get("created_at") or "", reverse=True)
+stable_releases.sort(
+    key=lambda release: str(release.get("published_at") or release.get("created_at") or ""),
+    reverse=True,
+)
 
 state = None
 for release in stable_releases:
     assets = release.get("assets") if isinstance(release.get("assets"), list) else []
+    assets = [asset for asset in assets if isinstance(asset, dict)]
     # 只有带 update metadata 的正式 release 才能成为站点公开 latest 指针。
     metadata_asset = next(
         (asset for asset in assets if isinstance(asset.get("name"), str) and asset["name"].endswith(".update.json")),

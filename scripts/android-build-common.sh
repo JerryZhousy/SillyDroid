@@ -235,7 +235,24 @@ sillydroid_extract_archive_with_progress() {
 
     sillydroid_log "开始解压：$label"
     if [[ "$archive_path" == *.zip ]]; then
-        unzip -q -o "$archive_path" -d "$destination_root"
+        if [[ "$strip_components" == '0' ]]; then
+            unzip -q -o "$archive_path" -d "$destination_root"
+        else
+            local strip_stage=''
+            local stripped_dir=''
+            strip_stage="$(mktemp -d)"
+            if ! unzip -q -o "$archive_path" -d "$strip_stage"; then
+                rm -rf "$strip_stage"
+                return 1
+            fi
+            while IFS= read -r -d '' stripped_dir; do
+                cp -a "$stripped_dir/." "$destination_root/" || {
+                    rm -rf "$strip_stage"
+                    return 1
+                }
+            done < <(find "$strip_stage" -mindepth "$strip_components" -maxdepth "$strip_components" -type d -print0)
+            rm -rf "$strip_stage"
+        fi
     else
         local -a tar_extract_args=(-xf "$archive_path" -C "$destination_root")
         if [[ "$strip_components" != '0' ]]; then

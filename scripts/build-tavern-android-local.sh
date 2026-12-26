@@ -37,46 +37,41 @@ usage() {
 EOF
 }
 
+require_option_value() {
+    local option="$1"
+    local value="${2:-}"
+    if [ -z "$value" ] || [[ "$value" == --* ]]; then
+        echo "参数 $option 缺少取值。" >&2
+        usage >&2
+        exit 2
+    fi
+}
+
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --tavern-tag)
-            shift
-            if [ "$#" -eq 0 ]; then
-                echo "参数 --tavern-tag 缺少取值。" >&2
-                usage >&2
-                exit 1
-            fi
-            requested_tag="$1"
+            require_option_value "$1" "${2:-}"
+            requested_tag="$2"
+            shift 2
             ;;
         --build-type)
-            shift
-            if [ "$#" -eq 0 ]; then
-                echo "参数 --build-type 缺少取值。" >&2
-                usage >&2
-                exit 1
-            fi
-            requested_build_type="$1"
+            require_option_value "$1" "${2:-}"
+            requested_build_type="$2"
+            shift 2
             ;;
         --runtime-rid)
-            shift
-            if [ "$#" -eq 0 ]; then
-                echo "参数 --runtime-rid 缺少取值。" >&2
-                usage >&2
-                exit 1
-            fi
-            runtime_rid="$1"
+            require_option_value "$1" "${2:-}"
+            runtime_rid="$2"
+            shift 2
             ;;
         --patch-set)
-            shift
-            if [ "$#" -eq 0 ]; then
-                echo "参数 --patch-set 缺少取值。" >&2
-                usage >&2
-                exit 1
-            fi
-            requested_patch_set="$1"
+            require_option_value "$1" "${2:-}"
+            requested_patch_set="$2"
+            shift 2
             ;;
         --no-patches)
             patch_disabled='true'
+            shift
             ;;
         -h|--help)
             usage
@@ -88,7 +83,6 @@ while [ "$#" -gt 0 ]; do
             exit 1
             ;;
     esac
-    shift
 
 done
 
