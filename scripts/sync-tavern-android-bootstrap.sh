@@ -83,6 +83,7 @@ Usage: sync-tavern-android-bootstrap.sh [--tag <sillytavern-tag>] [--patch-set <
 - 默认输出目录为 artifacts/releases/server-source/<rid>/<tag>。
 - 源码补丁集由 build.tavernSourcePatches 配置；--no-patches 可强制跳过，--patch-set 可覆盖 setId。
 - 补丁集只在 baseTag 与当前 tag 一致时应用，且会在 manifest 里记录 setId 与 seriesSha256。
+- 当 required=true 且 baseTag 与目标 tag 不一致时默认报错退出；仅在显式设置 ALLOW_UNPATCHED_TAVERN=true 或 required=false 时才允许跳过并输出 WARNING。
 - 该脚本只生成 Tavern server source；其中包含指定上游 tag 的源码（含已应用的源码补丁）与 npm 运行依赖，不包含宿主启动脚本、runtime patch、node/git dependency packs，也不生成最终 APK server assets。
 EOF
 }
@@ -181,6 +182,15 @@ patch_base_tag="$(read_build_config_value 'build.tavernSourcePatches.baseTag' "$
 patch_rel_path="$(read_build_config_value 'build.tavernSourcePatches.path' "patches/tavern/$patch_base_tag")"
 patch_required="$(read_build_config_value 'build.tavernSourcePatches.required' 'false')"
 configured_patch_set_id="$(read_build_config_value 'build.tavernSourcePatches.setId' '')"
+allow_unpatched_tavern="${ALLOW_UNPATCHED_TAVERN:-false}"
+case "${allow_unpatched_tavern,,}" in
+    true|1|yes)
+        allow_unpatched_tavern='true'
+        ;;
+    *)
+        allow_unpatched_tavern='false'
+        ;;
+esac
 
 if [[ -z "$patch_set_id" ]]; then
     patch_set_id="$configured_patch_set_id"
@@ -258,10 +268,17 @@ apply_tavern_source_patches() {
     fi
 
     if [[ "$patch_base_tag" != "$SILLYDROID_TAVERN_TAG" ]]; then
-        # baseTag 与目标 tag 不一致是正常情况（例如打包 1.18.0 时补丁集只覆盖 1.19.0），
-        # 无论 required 与否都只跳过，不能因此让别的版本构建失败。
         patch_skip_reason="base_tag_mismatch($patch_base_tag != $SILLYDROID_TAVERN_TAG)"
-        sillydroid_warn "跳过源码补丁集：$patch_skip_reason"
+        if [[ "$patch_required" == 'true' && "$allow_unpatched_tavern" != 'true' ]]; then
+            echo "错误：源码补丁集被标记为必需（required=true），但补丁基线 $patch_base_tag 与目标上游 tag $SILLYDROID_TAVERN_TAG 不一致，拒绝静默丢弃补丁集 $patch_set_id。" >&2
+            echo "请先为 $SILLYDROID_TAVERN_TAG 导出补丁集并更新 sillydroid-build-config.json 的 baseTag/path，或将 required 设为 false，或显式设置 ALLOW_UNPATCHED_TAVERN=true 以允许无补丁构建。" >&2
+            exit 1
+        fi
+        if [[ "$patch_required" == 'true' ]]; then
+            echo "WARNING: 已通过 ALLOW_UNPATCHED_TAVERN=true 允许在 required=true 下跳过源码补丁集：$patch_skip_reason" >&2
+        else
+            sillydroid_warn "跳过源码补丁集：$patch_skip_reason"
+        fi
         return 0
     fi
 

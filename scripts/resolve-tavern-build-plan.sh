@@ -370,6 +370,15 @@ patch_set_id="$(read_build_config_value 'build.tavernSourcePatches.setId' '')"
 patch_base_tag="$(read_build_config_value 'build.tavernSourcePatches.baseTag' "$normalized_tag")"
 patch_set_path="$(read_build_config_value 'build.tavernSourcePatches.path' "patches/tavern/$patch_base_tag")"
 patch_required="$(read_build_config_value 'build.tavernSourcePatches.required' 'false')"
+allow_unpatched_tavern="${ALLOW_UNPATCHED_TAVERN:-false}"
+case "${allow_unpatched_tavern,,}" in
+    true|1|yes)
+        allow_unpatched_tavern='true'
+        ;;
+    *)
+        allow_unpatched_tavern='false'
+        ;;
+esac
 
 # 与 stage 3 的参数语义保持一致：--patch-set 覆盖 setId，--no-patches 强制禁用补丁集。
 if [[ -n "$requested_patch_set" ]]; then
@@ -380,10 +389,23 @@ if [[ "$patch_disabled" == 'true' ]]; then
 fi
 
 # patch_applies 表示「这次构建应该真的打上补丁」：启用且 baseTag 与目标 tag 一致。
-# baseTag 不一致时 stage 3 会跳过补丁，CI 需要用 patch_applies 校验 manifest，避免误判。
+# baseTag 不一致时 stage 3 会跳过补丁；required=true 时默认报错，避免静默丢弃补丁集。
 patch_applies='false'
-if [[ "$patch_set_enabled" == 'true' && "$patch_base_tag" == "$normalized_tag" ]]; then
-    patch_applies='true'
+if [[ "$patch_set_enabled" == 'true' ]]; then
+    if [[ "$patch_base_tag" == "$normalized_tag" ]]; then
+        patch_applies='true'
+    else
+        if [[ "$patch_required" == 'true' && "$allow_unpatched_tavern" != 'true' ]]; then
+            echo "错误：源码补丁集被标记为必需（required=true），但补丁基线 $patch_base_tag 与目标上游 tag $normalized_tag 不一致，拒绝静默丢弃补丁集 $patch_set_id。" >&2
+            echo "请先为 $normalized_tag 导出补丁集并更新 sillydroid-build-config.json 的 baseTag/path，或将 required 设为 false，或显式设置 ALLOW_UNPATCHED_TAVERN=true 以允许无补丁构建。" >&2
+            exit 1
+        fi
+        if [[ "$patch_required" == 'true' ]]; then
+            echo "WARNING: 已通过 ALLOW_UNPATCHED_TAVERN=true 允许在 required=true 下跳过源码补丁集（baseTag=$patch_base_tag, tag=$normalized_tag）。" >&2
+        else
+            echo "WARNING: 目标上游 tag $normalized_tag 与源码补丁基线 $patch_base_tag 不一致，将跳过源码补丁集 $patch_set_id。" >&2
+        fi
+    fi
 fi
 
 host_version_base="$(sed -n 's/^staiAndroidHostVersion=//p' "$gradle_properties_path" | head -n 1 | tr -d '\r' | tr -d '[:space:]')"

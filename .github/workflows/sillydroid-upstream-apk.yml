@@ -43,8 +43,7 @@ on:
           - release
           - artifact-only
 permissions:
-  actions: write
-  contents: write
+  contents: read
 
 concurrency:
   group: tavern-upstream-apk
@@ -164,10 +163,10 @@ jobs:
   rootfs_prereq:
     needs: plan
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       source: ${{ steps.resolve.outputs.source }}
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout rootfs packaging sources
         uses: actions/checkout@v4
@@ -190,6 +189,8 @@ jobs:
 
       - name: Resolve rootfs prerequisite source
         id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -243,6 +244,8 @@ jobs:
 
       - name: Publish rootfs prerequisite release
         if: steps.resolve.outputs.source == 'built'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -297,10 +300,10 @@ jobs:
   dependency_prereq:
     needs: plan
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       source: ${{ steps.resolve.outputs.source }}
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout dependency packaging sources
         uses: actions/checkout@v4
@@ -322,6 +325,8 @@ jobs:
 
       - name: Resolve dependency prerequisite source
         id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -380,6 +385,8 @@ jobs:
 
       - name: Publish dependency prerequisite release
         if: steps.resolve.outputs.source == 'built'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -438,10 +445,10 @@ jobs:
   server_prereq:
     needs: plan
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       source: ${{ steps.resolve.outputs.source }}
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout server source inputs
         uses: actions/checkout@v4
@@ -466,6 +473,8 @@ jobs:
 
       - name: Resolve server source prerequisite availability
         id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -576,6 +585,8 @@ jobs:
 
       - name: Publish server source prerequisite release
         if: steps.resolve.outputs.source == 'built'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -639,11 +650,11 @@ jobs:
       release_asset_name: ${{ steps.collect.outputs.release_asset_name }}
       apk_sha256: ${{ steps.collect.outputs.apk_sha256 }}
       apk_size_bytes: ${{ steps.collect.outputs.apk_size_bytes }}
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Resolve APK build source
         id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -881,8 +892,9 @@ jobs:
       - build
     if: needs.plan.outputs.publish_target == 'release'
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
+    permissions:
+      contents: write
+      actions: write
     steps:
       - name: Checkout release notes sources
         uses: actions/checkout@v4
@@ -898,6 +910,8 @@ jobs:
 
       - name: Publish GitHub release
         id: publish_release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -1021,6 +1035,8 @@ jobs:
           printf 'site_release_action=%s\n' "$site_release_action" >> "$GITHUB_OUTPUT"
 
       - name: Dispatch site release state publish
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -1051,10 +1067,12 @@ jobs:
       - publish
     if: needs.plan.outputs.publish_target == 'release' && needs.publish.result == 'success'
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
+    permissions:
+      actions: write
     steps:
       - name: Delete workflow artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
