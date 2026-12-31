@@ -1,0 +1,106 @@
+From 3254acb8b2e186b163a68db2157801712eceb28f Mon Sep 17 00:00:00 2001
+From: Shalistera <119715343+Shalistera@users.noreply.github.com>
+Date: Fri, 20 Nov 2026 16:33:51 +0900
+Subject: [PATCH] Support response_body in native Vertex content conversion
+
+---
+ public/index.html                         |  2 +-
+ src/endpoints/backends/vertex-protocol.js |  7 ++---
+ tests/vertex-native.node.mjs              | 32 +++++++++++++++++++++++
+ 3 files changed, 37 insertions(+), 4 deletions(-)
+
+diff --git a/public/index.html b/public/index.html
+index f1740b61431..cf528823b93 100644
+--- a/public/index.html
++++ b/public/index.html
+@@ -3518,7 +3518,7 @@ <h4>
+                                 <input id="vertexai_timeout" class="text_pole" type="number" min="30" max="7200" step="1">
+                                 <label class="checkbox_label"><input id="vertexai_auto_continue" type="checkbox"><span>Argon 自动接续官方长输出分段</span></label>
+                                 <label class="checkbox_label"><input id="vertexai_argument_streaming" type="checkbox"><span>函数参数流式传输</span></label>
+-                                <label class="checkbox_label"><input id="vertexai_unwrap_content" type="checkbox"><span>将图灵 actual_content 转为正文</span></label>
++                                <label class="checkbox_label"><input id="vertexai_unwrap_content" type="checkbox"><span>将图灵 response_body / actual_content 转为正文</span></label>
+                                 <small>连接每 10 秒自动保活。Argon 使用 low / medium / high 思考档位；温度、top-p、top-k 由模型处理。</small>
+                             </details>
+                             <small id="vertexai_runtime" role="status" aria-live="polite"></small>
+diff --git a/src/endpoints/backends/vertex-protocol.js b/src/endpoints/backends/vertex-protocol.js
+index 5425a50be19..318af52b0ad 100644
+--- a/src/endpoints/backends/vertex-protocol.js
++++ b/src/endpoints/backends/vertex-protocol.js
+@@ -15,6 +15,7 @@ export class VertexError extends Error {
+ 
+ const fail = message => { throw new VertexError('VERTEX_CONFIG', message, 400); };
+ const object = value => value && typeof value === 'object' && !Array.isArray(value);
++const isTuringContentTool = name => name === 'actual_content' || name === 'response_body';
+ export const isArgon = model => /^gemini-4-argon(?:-|$)/i.test(model);
+ const modern = model => /^gemini-[34](?:[.-]|$)/i.test(model);
+ 
+@@ -46,7 +47,7 @@ export function vertexOptions(input) {
+     return { model, argon, tier, capacity, max, timeoutMs: timeout * 1000, autoContinue,
+         apiVersion: version === 'auto' ? (autoContinue ? 'v1beta1' : 'v1') : version,
+         streamArguments: modern(model) && !/^gemini-3\.1-flash-lite/.test(model) && input.stream === true && input.vertexai_argument_streaming !== false,
+-        unwrapContent: input.vertexai_unwrap_content !== false && input.tools?.some(t => t?.function?.name === 'actual_content') === true };
++        unwrapContent: input.vertexai_unwrap_content !== false && input.tools?.some(t => isTuringContentTool(t?.function?.name)) === true };
+ }
+ 
+ /** Build one immutable request; continuation changes only the top-level token. */
+@@ -242,7 +243,7 @@ export class VertexFunctionStream {
+                     if (!object(call.args)) throw new VertexError('VERTEX_INVALID_STREAM', 'Vertex 函数参数应为 JSON 对象。');
+                     state.args = structuredClone(call.args);
+                 }
+-                if (this.unwrapContent && state.name === 'actual_content') {
++                if (this.unwrapContent && isTuringContentTool(state.name)) {
+                     const content = state.args.content;
+                     if (typeof content === 'string') {
+                         if (!content.startsWith(state.emitted)) throw new VertexError('VERTEX_INVALID_STREAM', '正文参数流与已输出内容不一致。');
+@@ -255,7 +256,7 @@ export class VertexFunctionStream {
+                 if (call.willContinue !== true) {
+                     if (state.openStrings.size) throw new VertexError('VERTEX_INCOMPLETE_FUNCTION', '函数调用结束时字符串参数尚未传完。');
+                     if (!state.name) throw new VertexError('VERTEX_INVALID_STREAM', '完整函数调用缺少名称。');
+-                    if (!(this.unwrapContent && state.name === 'actual_content')) {
++                    if (!(this.unwrapContent && isTuringContentTool(state.name))) {
+                         output.push({ functionCall: { name: state.name, args: state.args, ...(state.id ? { id: state.id } : {}) },
+                             ...(state.signature ? { thoughtSignature: state.signature } : {}) });
+                         this.completed++;
+diff --git a/tests/vertex-native.node.mjs b/tests/vertex-native.node.mjs
+index 54b2dc42e7f..c39bf43f54a 100644
+--- a/tests/vertex-native.node.mjs
++++ b/tests/vertex-native.node.mjs
+@@ -165,6 +165,38 @@ test('non-streaming requests retain valid JSON despite waiting heartbeats and un
+     assert.equal(data.vertexMeta.phase, 'completed');
+ });
+ 
++test('both Turing tool names support streaming continuation and JSON; opt-out preserves function calls', async () => {
++    for (const name of ['actual_content', 'response_body']) {
++        const tools = structuredClone(base.tools);
++        tools[0].function.name = name;
++        assert.equal(vertexOptions({ ...base, tools }).unwrapContent, true);
++        assert.equal(vertexOptions({ ...base, tools, vertexai_unwrap_content: false }).unwrapContent, false);
++        let calls = 0;
++        const result = await run(async () => ++calls === 1 ? upstream([
++            fc({ name, willContinue: true, partialArgs: [{ jsonPath: '$.content', stringValue: '前半🙂\n', willContinue: true }] }),
++            candidate([], 'CONTINUATION', { continuationToken: 'PRIVATE_ALIAS_TOKEN' }),
++        ]) : upstream([
++            fc({ partialArgs: [{ jsonPath: '$.content', stringValue: '后半' }] }), candidate([], 'STOP'),
++        ]), { tools });
++        assert.equal(calls, 2);
++        const parts = result.events.flatMap(e => e.candidates?.[0]?.content?.parts || []);
++        assert.equal(parts.map(p => p.text || '').join(''), '前半🙂\n后半');
++        assert.ok(parts.every(p => !p.functionCall));
++        assert.ok(!result.wire.includes('PRIVATE_ALIAS_TOKEN'));
++        const payload = candidate([{ functionCall: { name, args: { content: '正文' } } }], 'STOP');
++        const json = await run(async () => new Response(JSON.stringify(payload)), { tools, stream: false });
++        assert.equal(JSON.parse(json.wire).choices[0].message.content, '正文');
++        const raw = await run(async () => upstream([payload]), { tools, vertexai_unwrap_content: false });
++        const rawParts = raw.events.flatMap(e => e.candidates?.[0]?.content?.parts || []);
++        assert.equal(rawParts.find(p => p.functionCall)?.functionCall.name, name);
++    }
++    const tools = [{ type: 'function', function: { name: 'response_body_summary' } }];
++    assert.equal(vertexOptions({ ...base, tools }).unwrapContent, false);
++    const converter = new VertexFunctionStream({ unwrapContent: true });
++    const part = converter.transform(fc({ name: 'lookup', args: { content: 'tool argument' } })).candidates[0].content.parts[0];
++    assert.equal(part.functionCall.name, 'lookup');
++});
++
+ test('client disconnect aborts exactly one upstream and debug export records cause without content', async () => {
+     const debug = new StreamDebugStore({ persist: false });
+     try {
