@@ -1,12 +1,12 @@
 {
   "build": {
-    "tavernVersion": "1.19.0",
+    "tavernVersion": "1.20.2",
     "buildType": "debug",
     "tavernSourcePatches": {
       "enabled": true,
-      "setId": "shalistera-sillytavern-1.19.0",
-      "baseTag": "1.19.0",
-      "path": "patches/tavern/1.19.0",
+      "setId": "shalistera-sillytavern-1.20.2",
+      "baseTag": "1.20.2",
+      "path": "patches/tavern/1.20.2",
       "required": true
     },
     "termuxPackages": [

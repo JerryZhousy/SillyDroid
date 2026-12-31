@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "setId": "shalistera-sillytavern-1.20.2",
+  "baseTag": "1.20.2",
+  "sourceRepo": "shalistera/sillytavern",
+  "sourceRef": "release",
+  "sourceHead": "f67e000034a130dc25c7fb7571b5731f4c219f89",
+  "upstreamBase": "ee4bd4fd7bcafc58e35bbad0df2af8b8498859e4",
+  "patchCount": 1,
+  "seriesSha256": "f8a9f20896967db6e90970d274a532b8c7f474df8170b5c12bea7246ee2c0231",
+  "groups": {
+    "docs": 0,
+    "feature": 0,
+    "fix": 0,
+    "perf": 1
+  },
+  "groupMembers": {
+    "docs": [],
+    "feature": [],
+    "fix": [],
+    "perf": [
+      "Apply shalistera SillyTavern performance, streaming, and custom model patches (rebased to 1.20.2)"
+    ]
+  },
+  "patches": [
+    {
+      "file": "0001-Apply-shalistera-SillyTavern-patches-rebased-to-1.20.2.patch",
+      "sha": "0000000000000000000000000000000000000000",
+      "subject": "Apply shalistera SillyTavern performance, streaming, and custom model patches (rebased to 1.20.2)",
+      "group": "perf",
+      "bytes": 787605,
+      "sha256": "f8a9f20896967db6e90970d274a532b8c7f474df8170b5c12bea7246ee2c0231"
+    }
+  ]
+}
