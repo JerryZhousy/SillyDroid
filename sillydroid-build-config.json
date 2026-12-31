@@ -1,7 +1,7 @@
 {
   "build": {
     "tavernVersion": "latest",
-    "buildType": "release",
+    "buildType": "debug",
     "tavernSourcePatches": {
       "enabled": true,
       "setId": "shalistera-sillytavern-1.19.0",

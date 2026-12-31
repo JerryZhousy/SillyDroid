@@ -1034,7 +1034,76 @@ jobs:
 
           printf 'site_release_action=%s\n' "$site_release_action" >> "$GITHUB_OUTPUT"
 
+      - name: Publish app-update-manifest latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST_TAG: app-update-manifest
+          RELEASE_TAG: ${{ needs.plan.outputs.release_tag }}
+          RELEASE_TITLE: ${{ needs.plan.outputs.release_title }}
+          VERSION_NAME: ${{ needs.plan.outputs.version_name }}
+          HOST_VERSION: ${{ needs.plan.outputs.host_version }}
+          BUILD_TYPE: ${{ needs.plan.outputs.build_type }}
+          APK_ASSET_NAME: ${{ needs.build.outputs.release_asset_name }}
+          APK_SHA256: ${{ needs.build.outputs.apk_sha256 }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          manifest_file="$RUNNER_TEMP/latest.json"
+          notes_file="$RUNNER_TEMP/manifest-notes.md"
+          apk_url="https://github.com/${REPO}/releases/download/${RELEASE_TAG}/${APK_ASSET_NAME}"
+
+          python3 - <<'PY' "$manifest_file" "$apk_url"
+          import json
+          import os
+          import pathlib
+          import sys
+
+          manifest_path = pathlib.Path(sys.argv[1])
+          apk_url = sys.argv[2]
+
+          # 严格对齐 android-tavern/data/update/SiteLatestReleaseParser.kt 的读取契约
+          payload = {
+              "status": {"code": "ready"},
+              "release": {
+                  "tag": os.environ["RELEASE_TAG"],
+                  "title": os.environ["RELEASE_TITLE"],
+                  "versionName": os.environ["VERSION_NAME"],
+                  "hostVersion": os.environ["HOST_VERSION"],
+                  "buildType": os.environ["BUILD_TYPE"],
+                  "notesMarkdown": (
+                      f"SillyDroid {os.environ['BUILD_TYPE']} build "
+                      f"`{os.environ['VERSION_NAME']}` (`{os.environ['RELEASE_TAG']}`)"
+                  ),
+                  "apk": {
+                      "assetName": os.environ["APK_ASSET_NAME"],
+                      "downloadUrl": apk_url,
+                      "sha256": os.environ["APK_SHA256"].strip().lower(),
+                  },
+              },
+          }
+          manifest_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+
+          cat "$manifest_file"
+
+          printf 'Fixed release holding latest.json for SillyDroid in-app updates (latest: %s).\n' "$RELEASE_TAG" > "$notes_file"
+
+          if ! gh release view "$MANIFEST_TAG" --repo "$REPO" > /dev/null 2>&1; then
+            gh release create "$MANIFEST_TAG" \
+              --repo "$REPO" \
+              --target '${{ github.sha }}' \
+              --title 'SillyDroid App Update Manifest' \
+              --notes-file "$notes_file" \
+              --prerelease \
+              "$manifest_file"
+          else
+            gh release upload "$MANIFEST_TAG" "$manifest_file" --repo "$REPO" --clobber
+            gh release edit "$MANIFEST_TAG" --repo "$REPO" --notes-file "$notes_file" > /dev/null
+          fi
+
       - name: Dispatch site release state publish
+        if: github.repository == 'jialmaster/SillyDroid'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
