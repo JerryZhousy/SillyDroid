@@ -12,6 +12,7 @@ on:
       - gradle/**
       - gradlew
       - gradlew.bat
+      - patches/**
       - scripts/**
   workflow_dispatch:
     inputs:
