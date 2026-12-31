@@ -7,7 +7,7 @@
   "sourceHead": "3254acb8b2e186b163a68db2157801712eceb28f",
   "upstreamBase": "ee4bd4fd7bcafc58e35bbad0df2af8b8498859e4",
   "patchCount": 2,
-  "seriesSha256": "284159d86ee1e922bf7f31cfeec5adcba22d1127fab949c8713c9a16e66b29ab",
+  "seriesSha256": "822df4bae1da50ea760d4224fc38c1b262b1c1fba762723afd886d3938510013",
   "groups": {
     "docs": 0,
     "feature": 1,
@@ -30,16 +30,16 @@
       "sha": "0000000000000000000000000000000000000000",
       "subject": "Apply shalistera SillyTavern performance, streaming, and custom model patches (rebased to 1.20.2)",
       "group": "perf",
-      "bytes": 787605,
-      "sha256": "f8a9f20896967db6e90970d274a532b8c7f474df8170b5c12bea7246ee2c0231"
+      "bytes": 772958,
+      "sha256": "4d81d402a9e88e9885ef05137aceb3aba6be403dae6998334db5ff5207e21919"
     },
     {
       "file": "0002-Support-response_body-in-native-Vertex-content-conversion.patch",
       "sha": "0000000000000000000000000000000000000000",
       "subject": "Support response_body in native Vertex content conversion",
       "group": "feature",
-      "bytes": 7707,
-      "sha256": "dcc2c3fb1a73e3187429a02b005926f7fd083cacd5bae8ab9fa62d7792b5aa65"
+      "bytes": 7601,
+      "sha256": "c00af0768a191206a5e28adf38fb9319b83da7efa52bba7667670e44a8f2b0c0"
     }
   ]
 }
