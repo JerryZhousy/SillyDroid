@@ -1,6 +1,6 @@
 {
   "build": {
-    "tavernVersion": "latest",
+    "tavernVersion": "1.19.0",
     "buildType": "debug",
     "tavernSourcePatches": {
       "enabled": true,
