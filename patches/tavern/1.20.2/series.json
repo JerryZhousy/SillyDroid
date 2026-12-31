@@ -6,22 +6,25 @@
   "sourceRef": "main",
   "sourceHead": "3254acb8b2e186b163a68db2157801712eceb28f",
   "upstreamBase": "ee4bd4fd7bcafc58e35bbad0df2af8b8498859e4",
-  "patchCount": 2,
-  "seriesSha256": "bb81eeeca2401162ebe62e9b21625ceaeae8a1c383b33e6b3127bbaab0c988b9",
+  "patchCount": 4,
+  "seriesSha256": "57820766af7822a6d69ecefc4d45e3f5a967d666b2e4b424a02a8f0e3afc059f",
   "groups": {
     "docs": 0,
     "feature": 1,
-    "fix": 0,
-    "perf": 1
+    "fix": 1,
+    "perf": 2
   },
   "groupMembers": {
     "docs": [],
     "feature": [
       "Support response_body in native Vertex content conversion"
     ],
-    "fix": [],
+    "fix": [
+      "Fix missing chat is_empty field in readChatInfo"
+    ],
     "perf": [
-      "Apply shalistera SillyTavern performance, streaming, and custom model patches (rebased to 1.20.2)"
+      "Apply shalistera SillyTavern performance, streaming, and custom model patches (rebased to 1.20.2)",
+      "Skip Webpack compilation when cached frontend library exists"
     ]
   },
   "patches": [
@@ -40,6 +43,22 @@
       "group": "feature",
       "bytes": 7601,
       "sha256": "c00af0768a191206a5e28adf38fb9319b83da7efa52bba7667670e44a8f2b0c0"
+    },
+    {
+      "file": "0003-Fix-missing-chat-is_empty-field-in-readChatInfo.patch",
+      "sha": "0000000000000000000000000000000000000000",
+      "subject": "Fix missing chat is_empty field in readChatInfo",
+      "group": "fix",
+      "bytes": 3169,
+      "sha256": "86a3bce07a5678658e44cf3e76a40d82309cd32fbe78ee02fa914d1541bdca56"
+    },
+    {
+      "file": "0004-Skip-Webpack-compilation-when-cached-frontend-librar.patch",
+      "sha": "0000000000000000000000000000000000000000",
+      "subject": "Skip Webpack compilation when cached frontend library exists",
+      "group": "perf",
+      "bytes": 2024,
+      "sha256": "a367817b2af71bbdc156e58e9d57bfcde12adef0e58026e5992e5c64b5897963"
     }
   ]
 }

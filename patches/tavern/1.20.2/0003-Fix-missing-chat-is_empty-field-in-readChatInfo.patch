@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: JerryZhousy <jerryzhousy@gmail.com>
+Date: Thu, 31 Dec 2026 21:10:15 +0100
+Subject: [PATCH 3/4] Fix missing chat is_empty field in readChatInfo
+
+---
+ src/endpoints/chats.js        | 7 ++++++-
+ tests/chat-byte-scan.node.mjs | 4 +++-
+ 2 files changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/src/endpoints/chats.js b/src/endpoints/chats.js
+index 1fadd67..8638a60 100644
+--- a/src/endpoints/chats.js
++++ b/src/endpoints/chats.js
+@@ -697,13 +697,18 @@ async function readChatInfo(pathToFile, stats, withMetadata, matcher) {
+             const jsonData = tryParse(decodeLastLine());
+             if (jsonData && (jsonData.name || jsonData.character_name || jsonData.chat_metadata)) {
+                 chatData.chat_items = itemCounter - 1;
+-                chatData.mes = jsonData.mes || '[The message is empty]';
++                // A single line is the header, unless it is a message from a file without one
++                chatData.is_empty = itemCounter === 1 && jsonData.mes === undefined;
++                if (!chatData.is_empty) {
++                    chatData.mes = jsonData.mes || '[The message is empty]';
++                }
+                 chatData.last_mes = jsonData.send_date || new Date(Math.round(stats.mtimeMs)).toISOString();
+                 chatData.match = hasMatcher ? hasAnyMatch : true;
+             } else {
+                 // Preserve the degraded preview for an unreadable final line.
+                 console.warn('Found an invalid or corrupted last line in a chat file:', pathToFile);
+                 chatData.chat_items = Math.max(itemCounter - 2, 0);
++                chatData.is_empty = false;
+                 chatData.mes = '[The message is empty]';
+                 chatData.match = hasMatcher ? hasAnyMatch : true;
+             }
+diff --git a/tests/chat-byte-scan.node.mjs b/tests/chat-byte-scan.node.mjs
+index 507b162..3024763 100644
+--- a/tests/chat-byte-scan.node.mjs
++++ b/tests/chat-byte-scan.node.mjs
+@@ -50,8 +50,10 @@ test('byte scanning preserves readline counts, previews and metadata across UTF-
+                     const expected = lastLine ? JSON.parse(lastLine) : null;
+                     const actual = await getChatInfo(file, {}, true);
+                     const context = JSON.stringify({ chunkSize, ending, lines, suffix });
++                    const expectedEmpty = !expected || (referenceLines.length === 1 && expected.mes === undefined);
+                     assert.equal(actual.chat_items, expected ? referenceLines.length - 1 : 0, context);
+-                    assert.equal(actual.mes, expected ? expected.mes || '[The message is empty]' : '[The chat is empty]', context);
++                    assert.equal(actual.is_empty, expectedEmpty, context);
++                    assert.equal(actual.mes, expectedEmpty ? '[The chat is empty]' : (expected.mes || '[The message is empty]'), context);
+                     assert.equal(actual.match, !!expected, context);
+                     assert.deepEqual(actual.chat_metadata, referenceLines[0] === header ? metadata : undefined, context);
+                 }
+-- 
+2.47.1.windows.1
+

@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: JerryZhousy <jerryzhousy@gmail.com>
+Date: Thu, 31 Dec 2026 21:10:15 +0100
+Subject: [PATCH 4/4] Skip Webpack compilation when cached frontend library
+ exists
+
+---
+ src/middleware/webpack-serve.js | 19 ++++++++++++++++++-
+ 1 file changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/src/middleware/webpack-serve.js b/src/middleware/webpack-serve.js
+index f028573..784b4b4 100644
+--- a/src/middleware/webpack-serve.js
++++ b/src/middleware/webpack-serve.js
+@@ -1,3 +1,4 @@
++import fs from 'node:fs';
+ import path from 'node:path';
+ import webpack from 'webpack';
+ import getPublicLibConfig from '../../webpack.config.js';
+@@ -31,10 +32,26 @@ export default function getWebpackServeMiddleware() {
+      * @returns {Promise<void>}
+      */
+     devMiddleware.runWebpackCompiler = ({ forceDist = false, pruneCache = false } = {}) => {
++        const publicLibConfig = getPublicLibConfig({ forceDist, pruneCache });
++        const outputPath = publicLibConfig.output?.path;
++        const outputFile = publicLibConfig.output?.filename;
++        if (outputPath && outputFile && process.env.SILLYTAVERN_FORCE_WEBPACK !== '1') {
++            const outputFilePath = path.join(outputPath, outputFile);
++            try {
++                if (fs.statSync(outputFilePath).size > 0) {
++                    console.log();
++                    console.log(`Frontend libraries up to date (${outputFilePath}), skipping Webpack compilation.`);
++                    console.log();
++                    return Promise.resolve();
++                }
++            } catch {
++                // Missing or unreadable output falls through to Webpack compilation.
++            }
++        }
++
+         console.log();
+         console.log('Compiling frontend libraries...');
+ 
+-        const publicLibConfig = getPublicLibConfig({ forceDist, pruneCache });
+         const compiler = webpack(publicLibConfig);
+ 
+         return new Promise((resolve) => {
+-- 
+2.47.1.windows.1
+
