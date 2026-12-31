@@ -40,6 +40,11 @@ class SillyDroidApplication : Application(),
     override fun onCreate() {
         super.onCreate()
         appGraph = AppGraph(this, onAppForegroundChanged = ::handleAppForegroundChanged)
+        floatingBrowserRuntime.browserSurfaceStore.shouldKeepBackgroundSessionActive = {
+            appGraph.backgroundRequestKeepAliveController.let { controller ->
+                controller.isEnabled() && controller.hasActiveTasks()
+            }
+        }
         appGraph.hostLogRepository.initializeForAppStart()
         appGraph.hostLogRepository.installCrashLogCapture()
         appGraph.hostLogRepository.refreshApplicationExitInfoAsync()

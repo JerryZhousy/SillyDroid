@@ -11,6 +11,9 @@ import time
 import urllib.request
 
 
+DOWNLOAD_TIMEOUT = 30.0
+
+
 class DownloadTask:
     def __init__(self, index: int, label: str, url: str, destination: str) -> None:
         self.index = index
@@ -148,12 +151,13 @@ def render(tasks: list[DownloadTask], previous_line_count: int, tty: bool) -> in
 def download_one(task: DownloadTask) -> None:
     destination_path = pathlib.Path(task.destination)
     temp_path = pathlib.Path(f"{task.destination}.part")
-    destination_path.parent.mkdir(parents=True, exist_ok=True)
-
-    request = urllib.request.Request(task.url, headers={"User-Agent": "SillyDroid-Android-Build"})
     try:
-        with urllib.request.urlopen(request) as response, open(temp_path, "wb") as handle:
-            total = int(response.headers.get("Content-Length") or "0")
+        destination_path.parent.mkdir(parents=True, exist_ok=True)
+        request = urllib.request.Request(task.url, headers={"User-Agent": "SillyDroid-Android-Build"})
+        with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT) as response, open(temp_path, "wb") as handle:
+            length_header = response.headers.get("Content-Length")
+            expected = int(length_header) if length_header and length_header.strip() else None
+            total = expected or 0
             downloaded = 0
             while True:
                 chunk = response.read(256 * 1024)
@@ -162,6 +166,8 @@ def download_one(task: DownloadTask) -> None:
                 handle.write(chunk)
                 downloaded += len(chunk)
                 task.update(downloaded, total)
+            if expected is not None and downloaded != expected:
+                raise IOError(f"不完整的下载：期望 {expected} 字节，实际 {downloaded} 字节")
         os.replace(temp_path, destination_path)
         task.complete(downloaded)
     except Exception as exc:

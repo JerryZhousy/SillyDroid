@@ -251,6 +251,8 @@ interface FloatingBrowserRuntimeProvider {
  */
 class FloatingBrowserSurfaceStore : FloatingBrowserSurfaceController {
     private var activeSurface: RetainedBrowserSurface? = null
+    @Volatile
+    var shouldKeepBackgroundSessionActive: () -> Boolean = { false }
 
     override val activeSessionIdentity: String?
         @Synchronized get() = activeSurface?.sessionIdentity
@@ -280,7 +282,8 @@ class FloatingBrowserSurfaceStore : FloatingBrowserSurfaceController {
         val record = activeSurface as? RetainedGeckoSurface ?: run {
             activeSurface?.destroy()
             RetainedGeckoSurface(
-                contextWrapper = MutableContextWrapper(activityContext.applicationContext)
+                contextWrapper = MutableContextWrapper(activityContext.applicationContext),
+                shouldKeepSessionActiveInBackground = { shouldKeepBackgroundSessionActive() }
             ).also { created -> activeSurface = created }
         }
         record.attachToActivity(activityContext = activityContext, attachTo = attachTo)
@@ -511,7 +514,8 @@ internal class RetainedWebViewSurface internal constructor(
 
 /** 进程级 GeckoView/GeckoSession 持有者，只保存真实会话、父容器状态和可切换 Context。 */
 internal class RetainedGeckoSurface internal constructor(
-    private val contextWrapper: MutableContextWrapper
+    private val contextWrapper: MutableContextWrapper,
+    private val shouldKeepSessionActiveInBackground: () -> Boolean = { false }
 ) : RetainedBrowserSurface {
     override val browserEngine: BrowserEngine = BrowserEngine.GECKOVIEW
     val geckoView: GeckoView = GeckoView(contextWrapper).apply {
@@ -609,7 +613,9 @@ internal class RetainedGeckoSurface internal constructor(
         overlayContainer = null
         detachContextToApplication()
         runCatching { session.setFocused(false) }
-        runCatching { session.setActive(false) }
+        if (!shouldKeepSessionActiveInBackground()) {
+            runCatching { session.setActive(false) }
+        }
         return geckoView.parent == null
     }
 

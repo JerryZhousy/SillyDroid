@@ -15,18 +15,31 @@ repository=''
 event_action=''
 output_path=''
 
+require_option_value() {
+    local option="$1"
+    local value="${2:-}"
+    if [[ -z "$value" || "$value" == --* ]]; then
+        echo "Missing value for $option" >&2
+        print_usage >&2
+        exit 2
+    fi
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --repository)
-            repository="${2:-}"
+            require_option_value "$1" "${2:-}"
+            repository="$2"
             shift 2
             ;;
         --event-action)
-            event_action="${2:-}"
+            require_option_value "$1" "${2:-}"
+            event_action="$2"
             shift 2
             ;;
         --output)
-            output_path="${2:-}"
+            require_option_value "$1" "${2:-}"
+            output_path="$2"
             shift 2
             ;;
         -h|--help)
@@ -129,7 +142,7 @@ def assert_sha256(value, field_name):
 
 
 def assert_non_negative_integer(value, field_name):
-    if not isinstance(value, int) or value < 0:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"Invalid {field_name}: expected non-negative integer.")
     return value
 
@@ -220,13 +233,17 @@ except FileNotFoundError:
 
 stable_releases = [
     release for release in releases
-    if release and release.get("draft") is not True and release.get("prerelease") is not True
+    if isinstance(release, dict) and release.get("draft") is not True and release.get("prerelease") is not True
 ]
-stable_releases.sort(key=lambda release: release.get("published_at") or release.get("created_at") or "", reverse=True)
+stable_releases.sort(
+    key=lambda release: str(release.get("published_at") or release.get("created_at") or ""),
+    reverse=True,
+)
 
 state = None
 for release in stable_releases:
     assets = release.get("assets") if isinstance(release.get("assets"), list) else []
+    assets = [asset for asset in assets if isinstance(asset, dict)]
     # 只有带 update metadata 的正式 release 才能成为站点公开 latest 指针。
     metadata_asset = next(
         (asset for asset in assets if isinstance(asset.get("name"), str) and asset["name"].endswith(".update.json")),
@@ -236,7 +253,12 @@ for release in stable_releases:
     if not metadata_url:
         continue
 
-    metadata = fetch_json(metadata_url)
+    try:
+        metadata = fetch_json(metadata_url)
+    except Exception:
+        continue
+    if not isinstance(metadata, dict):
+        continue
     if metadata.get("build_type") != "release":
         continue
 
@@ -245,7 +267,10 @@ for release in stable_releases:
     if not apk_asset or not apk_asset.get("browser_download_url"):
         continue
 
-    state = build_ready_state(release, metadata, apk_asset)
+    try:
+        state = build_ready_state(release, metadata, apk_asset)
+    except (AttributeError, TypeError, ValueError):
+        continue
     break
 
 if state is None:

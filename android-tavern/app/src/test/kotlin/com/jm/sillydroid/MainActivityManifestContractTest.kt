@@ -4,6 +4,7 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -35,6 +36,25 @@ class MainActivityManifestContractTest {
             mainActivity!!.attributes
                 .getNamedItemNS(ANDROID_NAMESPACE, "windowSoftInputMode")
                 ?.nodeValue
+        )
+    }
+
+    @Test
+    fun `manifest declares wake lock and battery optimization permissions`() {
+        val manifest = File("src/main/AndroidManifest.xml")
+        val documentBuilderFactory = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+        }
+        val document = documentBuilderFactory.newDocumentBuilder().parse(manifest)
+        val permissions = document.getElementsByTagName("uses-permission")
+        val names = (0 until permissions.length)
+            .mapNotNull { permissions.item(it).attributes.getNamedItemNS(ANDROID_NAMESPACE, "name")?.nodeValue }
+            .toSet()
+
+        assertTrue("WAKE_LOCK permission must be declared", names.contains("android.permission.WAKE_LOCK"))
+        assertTrue(
+            "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission must be declared",
+            names.contains("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS")
         )
     }
 

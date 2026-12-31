@@ -22,7 +22,14 @@ class AndroidHostBridge(
     private val reloadTavern: () -> Unit,
     private val hostVersionInfoJson: () -> String,
     private val systemInfoJson: () -> String = { "{}" },
-    private val recordWebPerformanceDiagnosticPayload: (String) -> Unit = {}
+    private val recordWebPerformanceDiagnosticPayload: (String) -> Unit = {},
+    private val beginBackgroundKeepAliveHandler: (taskId: String, label: String) -> Boolean = { _, _ -> false },
+    private val heartbeatBackgroundKeepAliveHandler: (taskId: String) -> Boolean = { false },
+    private val endBackgroundKeepAliveHandler: (taskId: String) -> Boolean = { false },
+    private val setBackgroundRequestKeepAliveEnabledHandler: (Boolean) -> Unit = {},
+    private val backgroundKeepAliveStatusJsonHandler: () -> String = { "{}" },
+    private val requestIgnoreBatteryOptimizationsHandler: () -> Boolean = { false },
+    private val openOemBackgroundSettingsHandler: () -> Boolean = { false }
 ) {
     private companion object {
         private const val WEB_PERFORMANCE_DIAGNOSTIC_PAYLOAD_LIMIT = 4_096
@@ -144,5 +151,54 @@ class AndroidHostBridge(
         }
         recordWebPerformanceDiagnosticPayload(compactPayload)
         return true
+    }
+
+    /** 登记一个正在执行的后台生成/流式请求租约；不依赖 Activity 是否存活。 */
+    @JavascriptInterface
+    fun beginBackgroundKeepAlive(taskId: String, label: String): Boolean {
+        return beginBackgroundKeepAliveHandler(taskId, label)
+    }
+
+    /** 续期正在执行的后台请求租约；不依赖 Activity 是否存活。 */
+    @JavascriptInterface
+    fun heartbeatBackgroundKeepAlive(taskId: String): Boolean {
+        return heartbeatBackgroundKeepAliveHandler(taskId)
+    }
+
+    /** 结束一个后台请求租约；最后一个租约结束时释放电源锁与 Wi-Fi 锁。 */
+    @JavascriptInterface
+    fun endBackgroundKeepAlive(taskId: String): Boolean {
+        return endBackgroundKeepAliveHandler(taskId)
+    }
+
+    /** 开关请求级后台保活能力；写入进程偏好并立即对当前锁生效。 */
+    @JavascriptInterface
+    fun setBackgroundRequestKeepAliveEnabled(enabled: Boolean): Boolean {
+        setBackgroundRequestKeepAliveEnabledHandler(enabled)
+        return true
+    }
+
+    /** 返回当前后台请求保活状态 JSON 快照（无请求正文）。 */
+    @JavascriptInterface
+    fun getBackgroundKeepAliveStatus(): String {
+        return backgroundKeepAliveStatusJsonHandler()
+    }
+
+    /** 引导用户跳转系统电池优化白名单设置页；需要当前 Activity 可交互。 */
+    @JavascriptInterface
+    fun requestIgnoreBatteryOptimizations(): Boolean {
+        if (!isHostActive()) {
+            return false
+        }
+        return requestIgnoreBatteryOptimizationsHandler()
+    }
+
+    /** 引导用户跳转厂商后台保活/耗电管理设置页；回退到系统应用详情页。 */
+    @JavascriptInterface
+    fun openOemBackgroundSettings(): Boolean {
+        if (!isHostActive()) {
+            return false
+        }
+        return openOemBackgroundSettingsHandler()
     }
 }

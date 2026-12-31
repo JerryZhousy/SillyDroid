@@ -250,13 +250,13 @@ android {
         versionName = androidVersionName
         buildConfigField("String", "SILLYDROID_HOST_VERSION", quoteBuildConfigString(androidHostVersion))
         buildConfigField("String", "SILLYDROID_UPSTREAM_VERSION", quoteBuildConfigString(androidUpstreamVersion))
-        buildConfigField("String", "SILLYDROID_GITHUB_REPOSITORY", quoteBuildConfigString("jialmaster/SillyDroid"))
-        // App 内更新与官网首页共用同一份 latest JSON，避免继续扫描 GitHub Releases API
-        // 并在 release 删除 / 编辑后读到过期的 latest 语义。
+        buildConfigField("String", "SILLYDROID_GITHUB_REPOSITORY", quoteBuildConfigString("JerryZhousy/SillyDroid"))
+        // App 内更新读取本 fork 固定 tag `app-update-manifest` 下的 latest.json（由 sillydroid-upstream-apk.yml 发布），
+        // 避免和 rootfs/server-source 的 Latest tag 冲突，也摆脱对上游私有站点的依赖。
         buildConfigField(
             "String",
             "SILLYDROID_LATEST_RELEASE_METADATA_URL",
-            quoteBuildConfigString("https://sd.jlmaster.online/api/projects/sillydroid/releases/latest.json")
+            quoteBuildConfigString("https://github.com/JerryZhousy/SillyDroid/releases/download/app-update-manifest/latest.json")
         )
         buildConfigField(
             "String",

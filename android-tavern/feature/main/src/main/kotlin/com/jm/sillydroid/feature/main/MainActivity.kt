@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -27,6 +28,7 @@ import com.jm.sillydroid.core.model.logs.HostLogBundleUploadRequestConfig
 import com.jm.sillydroid.core.model.settings.BrowserEngine
 import com.jm.sillydroid.core.model.settings.BrowserZoomOptions
 import com.jm.sillydroid.core.model.settings.HostDisplayMode
+import com.jm.sillydroid.core.ui.system.OemBackgroundSettingsNavigator
 import com.jm.sillydroid.core.ui.window.SystemBarAppearanceController
 import com.jm.sillydroid.domain.app.SillyDroidAppGraph
 import com.jm.sillydroid.domain.app.SillyDroidAppGraphProvider
@@ -279,6 +281,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        appGraph.backgroundRequestKeepAliveController.refreshBatteryOptimizationState()
         reapplyCurrentSystemBars()
         floatingLogsHost.refreshVisibility()
         if (shouldUseWebViewSurface()) {
@@ -722,11 +725,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun createBrowserBridgeInstaller(browserEngine: BrowserEngine): BrowserHostBridgeInstaller {
         val bridgeDiagnosticSink = createProcessSafeBrowserBridgeDiagnosticSink()
+        val keepAliveController = appGraph.backgroundRequestKeepAliveController
         return BrowserHostBridgeInstallerFactory(
             activity = this,
             hostIo = hostIo,
             downloadNotificationCoordinator = appGraph.hostDownloadNotificationCoordinator,
-            actions = floatingBrowserRuntime.uiDelegateRegistry.createProcessActions(),
+            actions = floatingBrowserRuntime.uiDelegateRegistry.createProcessActions(
+                beginBackgroundKeepAlive = keepAliveController::beginTask,
+                heartbeatBackgroundKeepAlive = keepAliveController::heartbeat,
+                endBackgroundKeepAlive = keepAliveController::endTask,
+                setBackgroundRequestKeepAliveEnabled = keepAliveController::setEnabled,
+                backgroundKeepAliveStatusJson = keepAliveController::statusJson,
+                requestIgnoreBatteryOptimizations = ::openIgnoreBatteryOptimizationSettings,
+                openOemBackgroundSettings = ::openOemBackgroundSettings
+            ),
             scope = floatingBrowserRuntime.browserBridgeScope,
             dispatchers = appGraph.dispatchers,
             diagnosticSink = bridgeDiagnosticSink
@@ -755,8 +767,55 @@ class MainActivity : AppCompatActivity() {
                 recordWebPerformanceDiagnosticPayload(payload)
             },
             requestNotificationPermission = { hostIo.requestNotificationPermissionIfNeeded() },
-            showDownloadFailure = hostIo::showDownloadFailure
+            showDownloadFailure = hostIo::showDownloadFailure,
+            requestIgnoreBatteryOptimizations = ::openIgnoreBatteryOptimizationSettings,
+            openOemBackgroundSettings = ::openOemBackgroundSettings
         )
+    }
+
+    private fun openOemBackgroundSettings(): Boolean {
+        if (isFinishing || isDestroyed) {
+            return false
+        }
+        val launched = runCatching {
+            val suppression = floatingBrowserRuntime.suppressionRegistry.acquire("oem_background_settings")
+            runOnUiThread {
+                val target = OemBackgroundSettingsNavigator.open(this)
+                recordDefaultHostDiagnostic(
+                    category = "keep_alive",
+                    body = "event=oem_background_settings_opened target=${target ?: "none"}"
+                )
+                window.decorView.postDelayed({ suppression.close() }, 1_500L)
+            }
+            true
+        }.getOrDefault(false)
+        return launched
+    }
+
+    private fun openIgnoreBatteryOptimizationSettings(): Boolean {
+        if (isFinishing || isDestroyed) {
+            return false
+        }
+        val launched = runCatching {
+            val suppression = floatingBrowserRuntime.suppressionRegistry.acquire("battery_optimization_settings")
+            runOnUiThread {
+                val directIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+                val fallbackIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                val launchedDirect = runCatching { startActivity(directIntent) }.isSuccess
+                if (!launchedDirect) {
+                    runCatching { startActivity(fallbackIntent) }
+                }
+                window.decorView.postDelayed({ suppression.close() }, 1_500L)
+            }
+            true
+        }.getOrDefault(false)
+        recordDefaultHostDiagnostic(
+            category = "keep_alive",
+            body = "event=battery_optimization_settings_requested launched=$launched"
+        )
+        return launched
     }
 
     /**
@@ -932,6 +991,8 @@ class MainActivity : AppCompatActivity() {
             .put("launchWebViewOnReady", hostConfigStore.launchWebViewOnReady)
             .put("floatingLogBubbleEnabled", hostConfigStore.floatingLogBubbleEnabled)
             .put("webViewPullRefreshEnabled", hostConfigStore.webViewPullRefreshEnabled)
+            .put("backgroundRequestKeepAliveEnabled", hostConfigStore.backgroundRequestKeepAliveEnabled)
+            .put("ignoringBatteryOptimizations", appGraph.backgroundRequestKeepAliveController.isIgnoringBatteryOptimizations())
             .put("unrestrictedFileImportSelectionEnabled", hostConfigStore.unrestrictedFileImportSelectionEnabled)
             .put("serverReady", processManager.currentSnapshot().isReady)
             .toString()

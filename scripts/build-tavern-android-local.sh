@@ -15,6 +15,8 @@ workspace_root="$(cd "$script_dir/.." && pwd)"
 runtime_rid='linux-arm64'
 requested_tag='auto'
 requested_build_type='auto'
+requested_patch_set=''
+patch_disabled='false'
 
 usage() {
     cat <<'EOF'
@@ -29,23 +31,47 @@ usage() {
   --tavern-tag <tag>     指定上游 SillyTavern tag；默认 auto
   --build-type <type>    指定 APK 构建类型：debug 或 release；默认 auto
   --runtime-rid <rid>    指定运行时 RID；默认 linux-arm64
+  --patch-set <id>       覆盖 sillydroid-build-config.json 里的源码补丁集 setId
+  --no-patches           本次构建跳过源码补丁集，按纯净上游源码打包
   -h, --help             显示帮助
 EOF
+}
+
+require_option_value() {
+    local option="$1"
+    local value="${2:-}"
+    if [ -z "$value" ] || [[ "$value" == --* ]]; then
+        echo "参数 $option 缺少取值。" >&2
+        usage >&2
+        exit 2
+    fi
 }
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --tavern-tag)
-            shift
-            requested_tag="${1:-}"
+            require_option_value "$1" "${2:-}"
+            requested_tag="$2"
+            shift 2
             ;;
         --build-type)
-            shift
-            requested_build_type="${1:-}"
+            require_option_value "$1" "${2:-}"
+            requested_build_type="$2"
+            shift 2
             ;;
         --runtime-rid)
+            require_option_value "$1" "${2:-}"
+            runtime_rid="$2"
+            shift 2
+            ;;
+        --patch-set)
+            require_option_value "$1" "${2:-}"
+            requested_patch_set="$2"
+            shift 2
+            ;;
+        --no-patches)
+            patch_disabled='true'
             shift
-            runtime_rid="${1:-}"
             ;;
         -h|--help)
             usage
@@ -57,7 +83,6 @@ while [ "$#" -gt 0 ]; do
             exit 1
             ;;
     esac
-    shift
 
 done
 
@@ -81,9 +106,14 @@ esac
 plan_file="$(mktemp)"
 trap 'rm -f "$plan_file"' EXIT
 
-bash "$workspace_root/scripts/resolve-tavern-build-plan.sh" \
-    --tavern-tag "$requested_tag" \
-    --build-type "$requested_build_type" > "$plan_file"
+plan_args=(--tavern-tag "$requested_tag" --build-type "$requested_build_type")
+if [[ -n "$requested_patch_set" ]]; then
+    plan_args+=(--patch-set "$requested_patch_set")
+fi
+if [[ "$patch_disabled" == 'true' ]]; then
+    plan_args+=(--no-patches)
+fi
+bash "$workspace_root/scripts/resolve-tavern-build-plan.sh" "${plan_args[@]}" > "$plan_file"
 
 get_plan_value() {
     local key="$1"
@@ -129,6 +159,8 @@ printf 'tavern_tag=%s\n' "$tavern_tag"
 printf 'build_type=%s\n' "$build_type"
 printf 'host_version=%s\n' "$host_version"
 printf 'artifact_name=%s\n' "$artifact_name"
+printf 'patch_set=%s\n' "$(get_plan_value patch_set_id)"
+printf 'patch_applies=%s\n' "$(get_plan_value patch_applies)"
 printf 'rootfs_dir=%s\n' "$rootfs_dir"
 printf 'dependency_dir=%s\n' "$dependency_dir"
 printf 'server_dir=%s\n' "$server_dir"
@@ -147,10 +179,14 @@ bash "$workspace_root/scripts/build-tavern-dependency-packs.sh" \
     --target-root "$dependency_dir"
 
 printf '\n==> stage 3/4 server source\n'
-bash "$workspace_root/scripts/sync-tavern-android-bootstrap.sh" \
-    --runtime-rid "$runtime_rid" \
-    --tag "$tavern_tag" \
-    --target-root "$server_dir"
+stage3_args=(--runtime-rid "$runtime_rid" --tag "$tavern_tag" --target-root "$server_dir")
+if [[ -n "$requested_patch_set" ]]; then
+    stage3_args+=(--patch-set "$requested_patch_set")
+fi
+if [[ "$patch_disabled" == 'true' ]]; then
+    stage3_args+=(--no-patches)
+fi
+bash "$workspace_root/scripts/sync-tavern-android-bootstrap.sh" "${stage3_args[@]}"
 
 printf '\n==> stage 4/4 apk\n'
 export SILLYDROID_ANDROID_HOST_VERSION="$host_version"

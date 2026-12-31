@@ -63,6 +63,15 @@
     <string name="bootstrap_settings_host_background_only_mode_summary">打开为纯后台模式，不提供 App 内部浏览器功能；服务就绪后会自动在系统浏览器打开。</string>
     <string name="bootstrap_settings_host_background_health_check_title">后台检查</string>
     <string name="bootstrap_settings_host_background_health_check_summary">后台检测服务和浏览器的可用性。</string>
+    <string name="bootstrap_settings_host_background_request_keep_alive_title">后台请求保活</string>
+    <string name="bootstrap_settings_host_background_request_keep_alive_summary">检测到酒馆生成或流式请求时，按需保持 CPU 与 Wi-Fi 唤醒并在完成后立即释放。</string>
+    <string name="bootstrap_settings_host_battery_optimization_title">忽略电池优化</string>
+    <string name="bootstrap_settings_host_battery_optimization_granted">已加入电池优化白名单，后台请求更不易被系统中断。</string>
+    <string name="bootstrap_settings_host_battery_optimization_not_granted">未忽略电池优化，熄屏或切后台时请求可能被系统休眠打断；点击前往授权。</string>
+    <string name="bootstrap_settings_host_battery_optimization_open_failed">无法打开系统电池优化设置。</string>
+    <string name="bootstrap_settings_host_oem_background_title">厂商后台保活设置</string>
+    <string name="bootstrap_settings_host_oem_background_summary">ColorOS / HyperOS / 鸿蒙等系统还需在耗电或自启动管理中允许完全后台行为，避免冻结进程和断开连接。</string>
+    <string name="bootstrap_settings_host_oem_background_open_failed">无法打开厂商后台保活设置。</string>
     <string name="bootstrap_settings_host_launch_mode_title">启动模式</string>
     <string name="bootstrap_settings_host_launch_mode_summary">自动：先按快速模式启动，HTTP 就绪后自动补上 Git。快速：全程隐藏 Git。完整：启动时就暴露完整 Git 环境。</string>
     <string name="bootstrap_settings_host_launch_mode_dialog_title">选择启动模式</string>

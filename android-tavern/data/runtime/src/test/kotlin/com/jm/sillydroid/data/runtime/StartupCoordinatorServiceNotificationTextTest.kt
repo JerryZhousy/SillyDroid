@@ -32,6 +32,19 @@ class StartupCoordinatorServiceNotificationTextTest {
     }
 
     @Test
+    fun `ready monitoring snapshot shows active background request count when keep alive is active`() {
+        val snapshot = BootstrapSessionSnapshot(
+            lifecycle = BootstrapLifecycle.READY_MONITORING,
+            statusMessage = "SillyTavern 已启动。"
+        ).withDerivedUiFlags()
+
+        assertEquals(
+            "正在后台保持 2 个请求运行，点击返回酒馆",
+            resolveForegroundNotificationContentText(snapshot, activeBackgroundRequestCount = 2)
+        )
+    }
+
+    @Test
     fun `http ready transition snapshot already uses ready wording`() {
         val snapshot = BootstrapSessionSnapshot(
             lifecycle = BootstrapLifecycle.RUNNING,

@@ -65,29 +65,45 @@ Usage: build-tavern-android-apk.sh [--runtime-image <path>] [--server-source <pa
 EOF
 }
 
+require_option_value() {
+    local option="$1"
+    local value="${2:-}"
+    if [[ -z "$value" || "$value" == --* ]]; then
+        echo "Missing value for $option" >&2
+        usage >&2
+        exit 2
+    fi
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --runtime-rid)
+            require_option_value "$1" "${2:-}"
             runtime_rid="$2"
             shift 2
             ;;
         --build-type)
+            require_option_value "$1" "${2:-}"
             build_type="$2"
             shift 2
             ;;
         --runtime-image)
+            require_option_value "$1" "${2:-}"
             runtime_image_path="$2"
             shift 2
             ;;
         --server-source)
+            require_option_value "$1" "${2:-}"
             server_source_path="$2"
             shift 2
             ;;
         --tag)
+            require_option_value "$1" "${2:-}"
             tavern_tag="$2"
             shift 2
             ;;
         --dependency-packs)
+            require_option_value "$1" "${2:-}"
             dependency_packs_override="$2"
             shift 2
             ;;
@@ -109,10 +125,15 @@ resolve_build_plan_script="$workspace_root/scripts/resolve-tavern-build-plan.sh"
 
 resolve_stage4_version_metadata() {
     local plan_file resolved_tavern_tag resolved_build_type
+    local plan_status=0
     plan_file="$(mktemp)"
     bash "$resolve_build_plan_script" \
         --tavern-tag "$tavern_tag" \
-        --build-type "$build_type" > "$plan_file"
+        --build-type "$build_type" > "$plan_file" || plan_status=$?
+    if [[ "$plan_status" -ne 0 ]]; then
+        rm -f "$plan_file"
+        return "$plan_status"
+    fi
 
     get_stage4_plan_value() {
         local key="$1"
@@ -158,7 +179,7 @@ if not config_path.exists():
     raise SystemExit(0)
 
 try:
-    data = json.loads(config_path.read_text(encoding="utf-8"))
+    data = json.loads(config_path.read_text(encoding="utf-8-sig"))
 except Exception:
     print("\n".join(default))
     raise SystemExit(0)
@@ -292,7 +313,7 @@ if not config_path.exists():
     raise SystemExit(0)
 
 try:
-    data = json.loads(config_path.read_text(encoding="utf-8"))
+    data = json.loads(config_path.read_text(encoding="utf-8-sig"))
 except Exception:
     print("\n".join(default))
     raise SystemExit(0)

@@ -29,6 +29,7 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import com.jm.sillydroid.core.ui.system.OemBackgroundSettingsNavigator
 import com.jm.sillydroid.core.ui.window.SystemBarAppearanceController
 import com.jm.sillydroid.core.model.bootstrap.shouldPreferTavernServerLog
 import com.jm.sillydroid.core.model.settings.HostDisplayMode
@@ -138,6 +139,10 @@ class BootstrapSettingsActivity : AppCompatActivity() {
     private lateinit var floatingLogsSwitch: MaterialSwitch
     private lateinit var backgroundOnlyModeSwitch: MaterialSwitch
     private lateinit var backgroundHealthCheckSwitch: MaterialSwitch
+    private lateinit var backgroundRequestKeepAliveSwitch: MaterialSwitch
+    private lateinit var batteryOptimizationRow: View
+    private lateinit var batteryOptimizationSummaryView: TextView
+    private lateinit var oemBackgroundRow: View
     private lateinit var launchModeRow: View
     private lateinit var launchModeValueView: TextView
     private lateinit var tavernRuntimePatchRow: View
@@ -396,6 +401,7 @@ class BootstrapSettingsActivity : AppCompatActivity() {
             // 用户可能从系统设置外部撤销授权；设置页恢复时同步关闭，禁止保留并行假状态。
             applyFloatingBrowserPermissionResult(showDeniedMessage = false)
         }
+        updateBatteryOptimizationSummary()
     }
 
     /** 设置页销毁时确保外部流程抑制令牌不会泄漏到后续 Activity。 */
@@ -422,6 +428,12 @@ class BootstrapSettingsActivity : AppCompatActivity() {
         floatingLogsSwitch = findViewById(R.id.bootstrapSettingsFloatingLogsSwitch)
         backgroundOnlyModeSwitch = findViewById(R.id.bootstrapSettingsBackgroundOnlyModeSwitch)
         backgroundHealthCheckSwitch = findViewById(R.id.bootstrapSettingsBackgroundHealthCheckSwitch)
+        backgroundRequestKeepAliveSwitch = findViewById(R.id.bootstrapSettingsBackgroundRequestKeepAliveSwitch)
+        batteryOptimizationRow = findViewById(R.id.bootstrapSettingsBatteryOptimizationRow)
+        batteryOptimizationSummaryView = findViewById(R.id.bootstrapSettingsBatteryOptimizationSummary)
+        batteryOptimizationRow.setOnClickListener { requestBatteryOptimizationExemption() }
+        oemBackgroundRow = findViewById(R.id.bootstrapSettingsOemBackgroundRow)
+        oemBackgroundRow.setOnClickListener { openOemBackgroundSettings() }
         launchModeRow = findViewById(R.id.bootstrapSettingsLaunchModeRow)
         launchModeValueView = findViewById(R.id.bootstrapSettingsLaunchModeValue)
         tavernRuntimePatchRow = findViewById(R.id.bootstrapSettingsRuntimePatchRow)
@@ -513,6 +525,9 @@ class BootstrapSettingsActivity : AppCompatActivity() {
             floatingLogsSwitch = floatingLogsSwitch,
             backgroundOnlyModeSwitch = backgroundOnlyModeSwitch,
             backgroundHealthCheckSwitch = backgroundHealthCheckSwitch,
+            backgroundRequestKeepAliveSwitch = backgroundRequestKeepAliveSwitch,
+            batteryOptimizationRow = batteryOptimizationRow,
+            oemBackgroundRow = oemBackgroundRow,
             launchModeRow = launchModeRow,
             tavernRuntimePatchRow = tavernRuntimePatchRow,
             tavernRuntimePatchConfigureButton = tavernRuntimePatchConfigureButton,
@@ -573,6 +588,7 @@ class BootstrapSettingsActivity : AppCompatActivity() {
             floatingLogsSwitch = floatingLogsSwitch,
             backgroundOnlyModeSwitch = backgroundOnlyModeSwitch,
             backgroundHealthCheckSwitch = backgroundHealthCheckSwitch,
+            backgroundRequestKeepAliveSwitch = backgroundRequestKeepAliveSwitch,
             launchModeRow = launchModeRow,
             launchModeValueView = launchModeValueView,
             tavernRuntimePatchRow = tavernRuntimePatchRow,
@@ -593,6 +609,9 @@ class BootstrapSettingsActivity : AppCompatActivity() {
             onFloatingBrowserDisabled = {
                 settingsActivityViewModel.setFloatingBrowserEnabled(false)
                 floatingBrowserController?.stop()
+            },
+            onBackgroundRequestKeepAliveChanged = { enabled ->
+                appGraph.backgroundRequestKeepAliveController.setEnabled(enabled)
             },
             showRuntimePatchBottomSheet = runtimePatchBottomSheetController::show,
             onServiceRestartRequired = { screenController.updateRestartServicePending(true) },
@@ -916,6 +935,62 @@ class BootstrapSettingsActivity : AppCompatActivity() {
                 Toast.makeText(
                     this,
                     R.string.bootstrap_settings_host_floating_browser_permission_open_failed,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+
+    private fun updateBatteryOptimizationSummary() {
+        val ignoring = appGraph.backgroundRequestKeepAliveController.refreshBatteryOptimizationState()
+        batteryOptimizationSummaryView.setText(
+            if (ignoring) {
+                R.string.bootstrap_settings_host_battery_optimization_granted
+            } else {
+                R.string.bootstrap_settings_host_battery_optimization_not_granted
+            }
+        )
+    }
+
+    private fun requestBatteryOptimizationExemption() {
+        val directIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+            data = Uri.parse("package:$packageName")
+        }
+        val fallbackIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        launchWithFloatingBrowserSuppression(
+            reason = "settings_battery_optimization",
+            onLaunch = {
+                if (runCatching { startActivity(directIntent) }.isFailure) {
+                    startActivity(fallbackIntent)
+                }
+            },
+            onFailure = {
+                Toast.makeText(
+                    this,
+                    R.string.bootstrap_settings_host_battery_optimization_open_failed,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+
+    private fun openOemBackgroundSettings() {
+        launchWithFloatingBrowserSuppression(
+            reason = "settings_oem_background",
+            onLaunch = {
+                val openedTarget = OemBackgroundSettingsNavigator.open(this)
+                if (openedTarget == null) {
+                    Toast.makeText(
+                        this,
+                        R.string.bootstrap_settings_host_oem_background_open_failed,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onFailure = {
+                Toast.makeText(
+                    this,
+                    R.string.bootstrap_settings_host_oem_background_open_failed,
                     Toast.LENGTH_SHORT
                 ).show()
             }

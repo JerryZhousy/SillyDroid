@@ -68,7 +68,7 @@ if not config_path.exists():
     raise SystemExit(0)
 
 try:
-    data = json.loads(config_path.read_text(encoding="utf-8"))
+    data = json.loads(config_path.read_text(encoding="utf-8-sig"))
 except Exception:
     print("\n".join(default))
     raise SystemExit(0)
@@ -109,9 +109,20 @@ Usage: sync-android-rootfs.sh [--target-root <path>]
 EOF
 }
 
+require_option_value() {
+    local option="$1"
+    local value="${2:-}"
+    if [[ -z "$value" || "$value" == --* ]]; then
+        echo "Missing value for $option" >&2
+        usage >&2
+        exit 2
+    fi
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --target-root)
+            require_option_value "$1" "${2:-}"
             target_root="$2"
             shift 2
             ;;
@@ -475,8 +486,13 @@ copy_termux_host_library_for_jni() {
     local needed_name="$3"
     local source_path=''
     local destination_name=''
+    local unversioned_name=''
 
     source_path="$source_root/lib/$needed_name"
+    if [[ ! -e "$source_path" && "$needed_name" == *.so.* ]]; then
+        unversioned_name="${needed_name%%.so.*}.so"
+        source_path="$source_root/lib/$unversioned_name"
+    fi
     assert_path_exists "$source_path" "缺少 Termux host runtime 依赖库：$needed_name"
     destination_name="$needed_name"
 

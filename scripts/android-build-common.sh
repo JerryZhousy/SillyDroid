@@ -159,10 +159,14 @@ sillydroid_run_download_queue() {
     sillydroid_log "开始下载 ${#SILLYDROID_DOWNLOAD_QUEUE[@]} 个文件"
 
     if command -v python3 >/dev/null 2>&1 && [[ -f "$progress_script" ]]; then
+        local download_status=0
         manifest_path="$(mktemp)"
         printf '%s\n' "${SILLYDROID_DOWNLOAD_QUEUE[@]}" > "$manifest_path"
-        python3 "$progress_script" --manifest "$manifest_path" --jobs "$SILLYDROID_DOWNLOAD_PARALLELISM"
+        python3 "$progress_script" --manifest "$manifest_path" --jobs "$SILLYDROID_DOWNLOAD_PARALLELISM" || download_status=$?
         rm -f "$manifest_path"
+        if [[ "$download_status" -ne 0 ]]; then
+            return "$download_status"
+        fi
         SILLYDROID_DOWNLOAD_QUEUE=()
         return
     fi
@@ -171,12 +175,24 @@ sillydroid_run_download_queue() {
         IFS=$'\t' read -r label uri destination_path <<< "$entry"
         sillydroid_log "下载依赖：$uri"
         if [[ -n "$(sillydroid_find_command curl)" ]]; then
-            curl -L --fail --progress-bar --output "$destination_path" "$uri"
+            local temp_path="${destination_path}.part"
+            rm -f "$temp_path"
+            if ! curl -L --fail --progress-bar --output "$temp_path" "$uri"; then
+                rm -f "$temp_path"
+                return 1
+            fi
+            mv -f "$temp_path" "$destination_path"
             continue
         fi
 
         if [[ -n "$(sillydroid_find_command wget)" ]]; then
-            wget -O "$destination_path" "$uri"
+            local temp_path="${destination_path}.part"
+            rm -f "$temp_path"
+            if ! wget -O "$temp_path" "$uri"; then
+                rm -f "$temp_path"
+                return 1
+            fi
+            mv -f "$temp_path" "$destination_path"
             continue
         fi
 
@@ -219,9 +235,30 @@ sillydroid_extract_archive_with_progress() {
 
     sillydroid_log "开始解压：$label"
     if [[ "$archive_path" == *.zip ]]; then
-        unzip -q -o "$archive_path" -d "$destination_root"
+        if [[ "$strip_components" == '0' ]]; then
+            unzip -q -o "$archive_path" -d "$destination_root"
+        else
+            local strip_stage=''
+            local stripped_dir=''
+            strip_stage="$(mktemp -d)"
+            if ! unzip -q -o "$archive_path" -d "$strip_stage"; then
+                rm -rf "$strip_stage"
+                return 1
+            fi
+            while IFS= read -r -d '' stripped_dir; do
+                cp -a "$stripped_dir/." "$destination_root/" || {
+                    rm -rf "$strip_stage"
+                    return 1
+                }
+            done < <(find "$strip_stage" -mindepth "$strip_components" -maxdepth "$strip_components" -type d -print0)
+            rm -rf "$strip_stage"
+        fi
     else
-        tar -xf "$archive_path" -C "$destination_root"
+        local -a tar_extract_args=(-xf "$archive_path" -C "$destination_root")
+        if [[ "$strip_components" != '0' ]]; then
+            tar_extract_args+=("--strip-components=$strip_components")
+        fi
+        tar "${tar_extract_args[@]}"
     fi
 }
 

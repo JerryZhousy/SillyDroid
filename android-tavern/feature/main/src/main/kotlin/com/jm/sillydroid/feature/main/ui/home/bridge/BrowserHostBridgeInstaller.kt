@@ -75,5 +75,12 @@ data class BrowserHostBridgeActions(
     val systemInfoJson: () -> String = { "{}" },
     val recordWebPerformanceDiagnosticPayload: (String) -> Unit = {},
     val requestNotificationPermission: () -> Unit = {},
-    val showDownloadFailure: (DownloadFailureReport) -> Unit = {}
+    val showDownloadFailure: (DownloadFailureReport) -> Unit = {},
+    val beginBackgroundKeepAlive: (taskId: String, label: String) -> Boolean = { _, _ -> false },
+    val heartbeatBackgroundKeepAlive: (taskId: String) -> Boolean = { false },
+    val endBackgroundKeepAlive: (taskId: String) -> Boolean = { false },
+    val setBackgroundRequestKeepAliveEnabled: (Boolean) -> Unit = {},
+    val backgroundKeepAliveStatusJson: () -> String = { "{}" },
+    val requestIgnoreBatteryOptimizations: () -> Boolean = { false },
+    val openOemBackgroundSettings: () -> Boolean = { false }
 )

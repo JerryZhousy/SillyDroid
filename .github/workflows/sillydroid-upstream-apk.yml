@@ -43,8 +43,7 @@ on:
           - release
           - artifact-only
 permissions:
-  actions: write
-  contents: write
+  contents: read
 
 concurrency:
   group: tavern-upstream-apk
@@ -70,6 +69,10 @@ jobs:
       dependency_changed: ${{ steps.plan.outputs.dependency_changed }}
       server_changed: ${{ steps.plan.outputs.server_changed }}
       apk_changed: ${{ steps.plan.outputs.apk_changed }}
+      patch_set_enabled: ${{ steps.plan.outputs.patch_set_enabled }}
+      patch_applies: ${{ steps.plan.outputs.patch_applies }}
+      patch_set_id: ${{ steps.plan.outputs.patch_set_id }}
+      patch_base_tag: ${{ steps.plan.outputs.patch_base_tag }}
       force_rebuild: ${{ steps.plan.outputs.force_rebuild }}
       publish_target: ${{ steps.plan.outputs.publish_target }}
       publish_release: ${{ steps.plan.outputs.publish_release }}
@@ -160,10 +163,10 @@ jobs:
   rootfs_prereq:
     needs: plan
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       source: ${{ steps.resolve.outputs.source }}
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout rootfs packaging sources
         uses: actions/checkout@v4
@@ -186,6 +189,8 @@ jobs:
 
       - name: Resolve rootfs prerequisite source
         id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -239,6 +244,8 @@ jobs:
 
       - name: Publish rootfs prerequisite release
         if: steps.resolve.outputs.source == 'built'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -293,10 +300,10 @@ jobs:
   dependency_prereq:
     needs: plan
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       source: ${{ steps.resolve.outputs.source }}
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout dependency packaging sources
         uses: actions/checkout@v4
@@ -318,6 +325,8 @@ jobs:
 
       - name: Resolve dependency prerequisite source
         id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -376,6 +385,8 @@ jobs:
 
       - name: Publish dependency prerequisite release
         if: steps.resolve.outputs.source == 'built'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -434,16 +445,17 @@ jobs:
   server_prereq:
     needs: plan
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       source: ${{ steps.resolve.outputs.source }}
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout server source inputs
         uses: actions/checkout@v4
         with:
           sparse-checkout: |
             scripts
+            patches
             sillydroid-build-config.json
 
       - name: Restore server source packaging caches
@@ -454,13 +466,15 @@ jobs:
             ~/.cache/sillydroid-android-toolchain
             ~/.cache/sillydroid-tavern-android-bootstrap
             ~/.npm
-          key: tavern-server-source-${{ runner.os }}-${{ needs.plan.outputs.safe_tag }}-${{ hashFiles('scripts/android-build-common.sh', 'scripts/sync-tavern-android-bootstrap.sh', 'sillydroid-build-config.json') }}
+          key: tavern-server-source-${{ runner.os }}-${{ needs.plan.outputs.safe_tag }}-${{ hashFiles('scripts/android-build-common.sh', 'scripts/sync-tavern-android-bootstrap.sh', 'sillydroid-build-config.json', 'patches/tavern/**') }}
           restore-keys: |
             tavern-server-source-${{ runner.os }}-${{ needs.plan.outputs.safe_tag }}-
             tavern-server-source-${{ runner.os }}-
 
       - name: Resolve server source prerequisite availability
         id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -482,7 +496,7 @@ jobs:
             fi
 
             if [ -f "$server_path" ] && [ -f "$server_manifest_path" ]; then
-              if python3 - "$server_path" "$server_manifest_path" '${{ needs.plan.outputs.tavern_tag }}' <<'PY'
+              if python3 - "$server_path" "$server_manifest_path" '${{ needs.plan.outputs.tavern_tag }}' '${{ needs.plan.outputs.patch_applies }}' '${{ needs.plan.outputs.patch_set_id }}' <<'PY'
           import json
           import pathlib
           import sys
@@ -491,12 +505,22 @@ jobs:
           archive_path = pathlib.Path(sys.argv[1])
           manifest_path = pathlib.Path(sys.argv[2])
           expected_tag = sys.argv[3]
+          expect_patch_applied = sys.argv[4] == 'true'
+          expected_patch_set_id = sys.argv[5]
           payload = json.loads(manifest_path.read_text(encoding="utf-8"))
           if payload.get("tag") != expected_tag:
               raise SystemExit(1)
           if payload.get("includesNodeModules") is not True:
               raise SystemExit(1)
           if payload.get("installedRuntimeDependencies") is not True:
+              raise SystemExit(1)
+          # 已发布的 server source 必须与当前补丁集期望一致，否则说明缓存的是旧产物。
+          patches = payload.get("patches") or {}
+          applied = patches.get("applied") is True
+          if expect_patch_applied:
+              if not applied or patches.get("setId") != expected_patch_set_id:
+                  raise SystemExit(1)
+          elif applied:
               raise SystemExit(1)
           with zipfile.ZipFile(archive_path) as archive:
               if not any("/node_modules/" in f"/{name}" for name in archive.namelist()):
@@ -505,7 +529,7 @@ jobs:
               then
                 source='release'
               else
-                echo 'Existing server source release is missing node_modules runtime dependencies; rebuilding it.'
+                echo 'Existing server source release does not match the expected tag or patch set; rebuilding it.'
                 rm -f "$server_path" "$server_manifest_path"
               fi
             fi
@@ -534,23 +558,35 @@ jobs:
             echo 'server-source.zip must include node_modules runtime dependencies for version switching.' >&2
             exit 1
           fi
-          python3 - "$server_dir/${{ needs.plan.outputs.server_manifest_name }}" '${{ needs.plan.outputs.tavern_tag }}' <<'PY'
+          python3 - "$server_dir/${{ needs.plan.outputs.server_manifest_name }}" '${{ needs.plan.outputs.tavern_tag }}' '${{ needs.plan.outputs.patch_applies }}' '${{ needs.plan.outputs.patch_set_id }}' <<'PY'
           import json
           import pathlib
           import sys
 
           payload = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
           expected_tag = sys.argv[2]
+          expect_patch_applied = sys.argv[3] == 'true'
+          expected_patch_set_id = sys.argv[4]
           if payload.get("tag") != expected_tag:
               raise SystemExit(f"manifest tag mismatch: {payload.get('tag')} != {expected_tag}")
           if payload.get("includesNodeModules") is not True:
               raise SystemExit("server-source-manifest.json must declare includesNodeModules=true")
           if payload.get("installedRuntimeDependencies") is not True:
               raise SystemExit("server-source-manifest.json must declare installedRuntimeDependencies=true")
+          patches = payload.get("patches") or {}
+          if expect_patch_applied:
+              if patches.get("applied") is not True:
+                  raise SystemExit(f"source patch set {expected_patch_set_id} was expected but not applied ({patches.get('skippedReason')})")
+              if patches.get("setId") != expected_patch_set_id:
+                  raise SystemExit(f"applied patch set mismatch: {patches.get('setId')} != {expected_patch_set_id}")
+          elif patches.get("applied") is True:
+              raise SystemExit("server-source-manifest.json reports an applied patch set while patches are disabled for this build")
           PY
 
       - name: Publish server source prerequisite release
         if: steps.resolve.outputs.source == 'built'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -614,11 +650,11 @@ jobs:
       release_asset_name: ${{ steps.collect.outputs.release_asset_name }}
       apk_sha256: ${{ steps.collect.outputs.apk_sha256 }}
       apk_size_bytes: ${{ steps.collect.outputs.apk_size_bytes }}
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Resolve APK build source
         id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -843,6 +879,7 @@ jobs:
             echo '- Rootfs source: ${{ needs.rootfs_prereq.outputs.source }}'
             echo '- Dependency source: ${{ needs.dependency_prereq.outputs.source }}'
             echo '- Server source: ${{ needs.server_prereq.outputs.source }}'
+            echo '- Source patches: ${{ needs.plan.outputs.patch_applies }} (${{ needs.plan.outputs.patch_set_id }} on ${{ needs.plan.outputs.patch_base_tag }})'
             echo '- Release asset: ${{ steps.collect.outputs.release_asset_name }}'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -855,8 +892,9 @@ jobs:
       - build
     if: needs.plan.outputs.publish_target == 'release'
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
+    permissions:
+      contents: write
+      actions: write
     steps:
       - name: Checkout release notes sources
         uses: actions/checkout@v4
@@ -872,6 +910,8 @@ jobs:
 
       - name: Publish GitHub release
         id: publish_release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -994,7 +1034,78 @@ jobs:
 
           printf 'site_release_action=%s\n' "$site_release_action" >> "$GITHUB_OUTPUT"
 
+      - name: Publish app-update-manifest latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST_TAG: app-update-manifest
+          RELEASE_TAG: ${{ needs.plan.outputs.release_tag }}
+          RELEASE_TITLE: ${{ needs.plan.outputs.release_title }}
+          VERSION_NAME: ${{ needs.plan.outputs.version_name }}
+          HOST_VERSION: ${{ needs.plan.outputs.host_version }}
+          BUILD_TYPE: ${{ needs.plan.outputs.build_type }}
+          APK_ASSET_NAME: ${{ needs.build.outputs.release_asset_name }}
+          APK_SHA256: ${{ needs.build.outputs.apk_sha256 }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          manifest_file="$RUNNER_TEMP/latest.json"
+          notes_file="$RUNNER_TEMP/manifest-notes.md"
+          apk_url="https://github.com/${REPO}/releases/download/${RELEASE_TAG}/${APK_ASSET_NAME}"
+
+          python3 - <<'PY' "$manifest_file" "$apk_url"
+          import json
+          import os
+          import pathlib
+          import sys
+
+          manifest_path = pathlib.Path(sys.argv[1])
+          apk_url = sys.argv[2]
+
+          # 严格对齐 android-tavern/data/update/SiteLatestReleaseParser.kt 的读取契约
+          payload = {
+              "status": {"code": "ready"},
+              "release": {
+                  "tag": os.environ["RELEASE_TAG"],
+                  "title": os.environ["RELEASE_TITLE"],
+                  "versionName": os.environ["VERSION_NAME"],
+                  "hostVersion": os.environ["HOST_VERSION"],
+                  "buildType": os.environ["BUILD_TYPE"],
+                  "notesMarkdown": (
+                      f"SillyDroid {os.environ['BUILD_TYPE']} build "
+                      f"`{os.environ['VERSION_NAME']}` (`{os.environ['RELEASE_TAG']}`)"
+                  ),
+                  "apk": {
+                      "assetName": os.environ["APK_ASSET_NAME"],
+                      "downloadUrl": apk_url,
+                      "sha256": os.environ["APK_SHA256"].strip().lower(),
+                  },
+              },
+          }
+          manifest_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+
+          cat "$manifest_file"
+
+          printf 'Fixed release holding latest.json for SillyDroid in-app updates (latest: %s).\n' "$RELEASE_TAG" > "$notes_file"
+
+          if ! gh release view "$MANIFEST_TAG" --repo "$REPO" > /dev/null 2>&1; then
+            gh release create "$MANIFEST_TAG" \
+              --repo "$REPO" \
+              --target '${{ github.sha }}' \
+              --title 'SillyDroid App Update Manifest' \
+              --notes-file "$notes_file" \
+              --prerelease \
+              "$manifest_file"
+          else
+            gh release upload "$MANIFEST_TAG" "$manifest_file" --repo "$REPO" --clobber
+            gh release edit "$MANIFEST_TAG" --repo "$REPO" --notes-file "$notes_file" > /dev/null
+          fi
+
       - name: Dispatch site release state publish
+        if: github.repository == 'jialmaster/SillyDroid'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -1025,10 +1136,12 @@ jobs:
       - publish
     if: needs.plan.outputs.publish_target == 'release' && needs.publish.result == 'success'
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
+    permissions:
+      actions: write
     steps:
       - name: Delete workflow artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 

@@ -32,6 +32,7 @@ class SettingsActivityStateController(
     private val floatingLogsSwitch: MaterialSwitch,
     private val backgroundOnlyModeSwitch: MaterialSwitch,
     private val backgroundHealthCheckSwitch: MaterialSwitch,
+    private val backgroundRequestKeepAliveSwitch: MaterialSwitch,
     private val launchModeRow: View,
     private val launchModeValueView: TextView,
     private val tavernRuntimePatchRow: View,
@@ -50,6 +51,7 @@ class SettingsActivityStateController(
     private val unrestrictedFileImportSelectionSwitch: MaterialSwitch,
     private val onFloatingBrowserEnableRequested: () -> Unit,
     private val onFloatingBrowserDisabled: () -> Unit,
+    private val onBackgroundRequestKeepAliveChanged: (Boolean) -> Unit = {},
     private val showRuntimePatchBottomSheet: (SettingsActivityUiState) -> Unit,
     private val onServiceRestartRequired: () -> Unit,
     private val applyHostDisplayMode: (HostDisplayMode) -> Unit,
@@ -86,6 +88,11 @@ class SettingsActivityStateController(
                     Toast.LENGTH_SHORT
                 ).show()
             }
+        }
+        backgroundRequestKeepAliveSwitch.isChecked = initialState.backgroundRequestKeepAliveEnabled
+        backgroundRequestKeepAliveSwitch.setOnCheckedChangeListener { _, isChecked ->
+            viewModel.setBackgroundRequestKeepAliveEnabled(isChecked)
+            onBackgroundRequestKeepAliveChanged(isChecked)
         }
         launchModeValueView.text = resolveLaunchModeLabel(initialState.tavernServerLaunchMode)
         launchModeRow.setOnClickListener {
@@ -163,6 +170,9 @@ class SettingsActivityStateController(
         }
         if (backgroundHealthCheckSwitch.isChecked != state.backgroundHealthCheckEnabled) {
             backgroundHealthCheckSwitch.isChecked = state.backgroundHealthCheckEnabled
+        }
+        if (backgroundRequestKeepAliveSwitch.isChecked != state.backgroundRequestKeepAliveEnabled) {
+            backgroundRequestKeepAliveSwitch.isChecked = state.backgroundRequestKeepAliveEnabled
         }
         val launchModeLabel = resolveLaunchModeLabel(state.tavernServerLaunchMode)
         if (launchModeValueView.text?.toString() != launchModeLabel) {

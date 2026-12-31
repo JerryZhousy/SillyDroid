@@ -247,6 +247,7 @@ internal object HostLogBundleInfoFormatter {
             appendLine("    \"browserPageZoomPercent\": ${baseInfo.hostConfigSnapshot.browserPageZoomPercent},")
             appendLine("    \"launchWebViewOnReady\": ${baseInfo.hostConfigSnapshot.launchWebViewOnReady},")
             appendLine("    \"backgroundHealthCheckEnabled\": ${baseInfo.hostConfigSnapshot.backgroundHealthCheckEnabled},")
+            appendLine("    \"backgroundRequestKeepAliveEnabled\": ${baseInfo.hostConfigSnapshot.backgroundRequestKeepAliveEnabled},")
             appendLine("    \"tavernServerLaunchMode\": ${jsonString(baseInfo.hostConfigSnapshot.tavernServerLaunchMode.name)},")
             appendLine("    \"tavernServerFastLaunchEnabled\": ${baseInfo.hostConfigSnapshot.tavernServerFastLaunchEnabled},")
             appendLine("    \"tavernRuntimePatchEnabled\": ${baseInfo.hostConfigSnapshot.tavernRuntimePatchEnabled},")

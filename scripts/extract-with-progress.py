@@ -5,6 +5,7 @@ import argparse
 import copy
 import os
 import pathlib
+import re
 import shutil
 import stat
 import subprocess
@@ -26,11 +27,27 @@ def human_bytes(value: int) -> str:
     return f"{size:.1f} {units[unit_index]}"
 
 
-def strip_path(name: str, strip_components: int) -> str | None:
+DRIVE_PATTERN = re.compile(r"^[A-Za-z]:")
+
+
+def validate_member_name(name: str) -> list[str]:
+    if not name or "\x00" in name or "\\" in name:
+        raise ValueError(f"Unsafe archive entry: {name}")
+    if name.startswith("/") or DRIVE_PATTERN.match(name):
+        raise ValueError(f"Unsafe archive entry: {name}")
     normalized = pathlib.PurePosixPath(name)
+    if normalized.is_absolute():
+        raise ValueError(f"Unsafe archive entry: {name}")
     parts = [part for part in normalized.parts if part not in ("", ".")]
     if any(part == ".." for part in parts):
         raise ValueError(f"Unsafe archive entry: {name}")
+    return parts
+
+
+def strip_path(name: str, strip_components: int) -> str | None:
+    if strip_components < 0:
+        raise ValueError(f"strip_components must be non-negative: {strip_components}")
+    parts = validate_member_name(name)
     if strip_components:
         if len(parts) <= strip_components:
             return None
@@ -38,6 +55,28 @@ def strip_path(name: str, strip_components: int) -> str | None:
     if not parts:
         return None
     return "/".join(parts)
+
+
+def resolve_inside(destination_root: pathlib.Path, target_name: str) -> pathlib.Path:
+    candidate = destination_root / target_name
+    resolved = candidate.resolve(strict=False)
+    try:
+        resolved.relative_to(destination_root)
+    except ValueError:
+        raise ValueError(f"Archive entry escapes destination: {target_name}") from None
+    return candidate
+
+
+def validate_link_target(destination_root: pathlib.Path, link_path: pathlib.Path, link_target: str) -> None:
+    if not link_target or "\x00" in link_target or "\\" in link_target:
+        raise ValueError(f"Unsafe symlink target: {link_target}")
+    if link_target.startswith("/") or DRIVE_PATTERN.match(link_target):
+        raise ValueError(f"Unsafe symlink target: {link_target}")
+    resolved = (link_path.parent / link_target).resolve(strict=False)
+    try:
+        resolved.relative_to(destination_root)
+    except ValueError:
+        raise ValueError(f"Symlink escapes destination: {link_path.name} -> {link_target}") from None
 
 
 def render(label: str, current: int, total: int, current_bytes: int, total_bytes: int, tty: bool) -> None:
@@ -71,6 +110,7 @@ def ensure_parent(path: pathlib.Path) -> None:
 
 
 def extract_zip(archive_path: pathlib.Path, destination: pathlib.Path, label: str, strip_components: int, tty: bool) -> None:
+    destination_root = destination.resolve()
     with zipfile.ZipFile(archive_path) as archive:
         entries = []
         total_bytes = 0
@@ -78,6 +118,12 @@ def extract_zip(archive_path: pathlib.Path, destination: pathlib.Path, label: st
             target_name = strip_path(info.filename, strip_components)
             if target_name is None:
                 continue
+            resolve_inside(destination_root, target_name)
+            mode = info.external_attr >> 16
+            if stat.S_ISLNK(mode):
+                with archive.open(info) as source:
+                    link_target = source.read().decode("utf-8")
+                validate_link_target(destination_root, destination_root / target_name, link_target)
             entries.append((info, target_name))
             if not info.is_dir():
                 total_bytes += info.file_size
@@ -86,7 +132,7 @@ def extract_zip(archive_path: pathlib.Path, destination: pathlib.Path, label: st
         extracted_bytes = 0
         last_render = 0.0
         for info, target_name in entries:
-            target_path = destination / target_name
+            target_path = resolve_inside(destination_root, target_name)
             mode = info.external_attr >> 16
             if info.is_dir() or stat.S_ISDIR(mode):
                 target_path.mkdir(parents=True, exist_ok=True)
@@ -94,6 +140,7 @@ def extract_zip(archive_path: pathlib.Path, destination: pathlib.Path, label: st
                 ensure_parent(target_path)
                 with archive.open(info) as source:
                     link_target = source.read().decode("utf-8")
+                validate_link_target(destination_root, target_path, link_target)
                 if target_path.exists() or target_path.is_symlink():
                     target_path.unlink()
                 os.symlink(link_target, target_path)
@@ -113,6 +160,7 @@ def extract_zip(archive_path: pathlib.Path, destination: pathlib.Path, label: st
 
 
 def extract_tar(archive_path: pathlib.Path, destination: pathlib.Path, label: str, strip_components: int, tty: bool) -> None:
+    destination_root = destination.resolve()
     member_names: list[str] = []
     total_bytes = 0
 
@@ -122,6 +170,16 @@ def extract_tar(archive_path: pathlib.Path, destination: pathlib.Path, label: st
                 target_name = strip_path(member.name, strip_components)
                 if target_name is None:
                     continue
+                target_path = resolve_inside(destination_root, target_name)
+                if member.issym():
+                    validate_link_target(destination_root, target_path, member.linkname)
+                elif member.islnk():
+                    link_name = strip_path(member.linkname, strip_components)
+                    if link_name is None:
+                        raise ValueError(f"Unsafe hardlink target: {member.linkname}")
+                    resolve_inside(destination_root, link_name)
+                elif member.isdev() or member.isfifo():
+                    raise ValueError(f"Unsafe archive entry type: {member.name}")
                 member_names.append(member.name)
                 if member.isfile():
                     total_bytes += member.size
@@ -135,6 +193,15 @@ def extract_tar(archive_path: pathlib.Path, destination: pathlib.Path, label: st
         for raw_name in result.stdout.splitlines():
             if strip_path(raw_name, strip_components) is not None:
                 member_names.append(raw_name)
+        listing = subprocess.run(
+            ["tar", "-tvf", str(archive_path)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        for line in listing.stdout.splitlines():
+            if line[:1] in ("l", "h"):
+                raise ValueError(f"Symbolic or hard links are not allowed in fallback tar extraction: {line}")
 
     command = ["tar", "-xvf", str(archive_path), "-C", str(destination)]
     if strip_components:
@@ -176,6 +243,8 @@ def main() -> int:
     parser.add_argument("--label", required=True)
     parser.add_argument("--strip-components", type=int, default=0)
     args = parser.parse_args()
+    if args.strip_components < 0:
+        parser.error("--strip-components must be >= 0")
 
     archive_path = pathlib.Path(args.archive)
     destination = pathlib.Path(args.destination)
